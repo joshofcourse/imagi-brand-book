@@ -1,0 +1,1 @@
+var e,t=new Promise(t=>{e=t}),n=()=>e();document.addEventListener(`astro:page-load`,()=>{document.querySelector(`[data-preloader]`)||e()},{once:!0});function r(e,{waitForPreloader:n=!0}={}){let r;document.addEventListener(`astro:page-load`,async()=>{r?.abort();let i=r=new AbortController;n&&await t,i.signal.aborted||e(i.signal)})}export{n,r as t};

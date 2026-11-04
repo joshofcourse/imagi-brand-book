@@ -1,0 +1,1 @@
+import{t as e}from"./prefetch.DEHBRO8X.js";e();

@@ -1,0 +1,1 @@
+import{t as e}from"./on-page.By_MGSKl.js";var t=1e3;e(e=>{document.querySelectorAll(`[data-partners]`).forEach(n=>{let r=[...n.querySelectorAll(`[data-partner]`)],i=[...new Set(r.map(e=>e.dataset.partner))],a=0,o=setInterval(()=>{a=(a+1)%i.length,r.forEach(e=>{e.hidden=e.dataset.partner!==i[a]})},t);e.addEventListener(`abort`,()=>clearInterval(o))})});

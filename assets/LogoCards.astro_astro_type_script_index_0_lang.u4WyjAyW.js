@@ -1,0 +1,1 @@
+import{t as e}from"./on-page.By_MGSKl.js";e(()=>{document.querySelectorAll(`[data-logo-card]`).forEach(e=>{let t=e.querySelector(`.preview`),n=[...e.querySelectorAll(`.dot`)];n.forEach(e=>e.addEventListener(`click`,()=>{t.style.setProperty(`--logo`,e.dataset.color),n.forEach(t=>t.setAttribute(`aria-checked`,String(t===e)))}))})});

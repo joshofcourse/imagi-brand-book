@@ -1,0 +1,1 @@
+import{t as e}from"./on-page.By_MGSKl.js";e(()=>{document.querySelectorAll(`[data-product-colors] .swatch`).forEach(e=>{e.addEventListener(`click`,async()=>{try{await navigator.clipboard.writeText(e.dataset.hex)}catch{return}e.classList.add(`copied`),setTimeout(()=>e.classList.remove(`copied`),1200)})})});
