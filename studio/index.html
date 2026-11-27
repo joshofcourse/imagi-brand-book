@@ -315,6 +315,9 @@ html,body{background:#fff}
 #logoFrame{top:56px !important;left:12px !important;width:calc(100% - 24px) !important;height:calc(100% - 68px) !important;border-radius:16px}
 #panel{top:68px !important;right:24px !important;max-height:calc(100vh - 92px) !important}
 #pop{top:68px !important;left:24px !important;max-height:calc(100vh - 92px) !important}
+/* Under 992px: Studio is desktop-only, so a Forest overlay covers everything. */
+#desktopOnly{display:none}
+@media (max-width:991px){#desktopOnly{position:fixed;inset:0;z-index:2147483647;display:grid;place-items:center;padding:24px;background:#15350E;color:#FFFEED;text-align:center;font-size:22px;line-height:1.3;font-weight:600}}
 </style>
 <script type="importmap">
 {"imports":{
@@ -324,10 +327,11 @@ html,body{background:#fff}
 </script>
 </head>
 <body data-tab="compose">
+<div id="desktopOnly"><p>Imagi Studio is for Desktop use only</p></div>
 <div id="pageMask"></div>
 <nav id="nav">
   <img class="brand" src="nav/imagi-studio-logo.svg" alt="Imagi Studio" width="169" height="26">
-  <div class="navr"><div class="tabs"><button data-tab="compose"><img src="nav/compose.png" alt="">Graphics Composer</button><button data-tab="trails"><img src="nav/trails.png" alt="">Trail Generator</button><button data-tab="icons"><img src="nav/icons.png" alt="">Icon Library</button><button data-tab="logo"><img src="nav/logo.png" alt="">3D Logo</button></div>
+  <div class="navr"><div class="tabs"><button data-tab="compose"><img src="nav/compose.png" alt="">Graphics Composer</button><button data-tab="trails"><img src="nav/trails.png" alt="">Trail Generator</button><button data-tab="icons"><img src="nav/bulb.png" alt="">Icon Library</button><button data-tab="logo"><img src="nav/logo.png" alt="">3D Logo</button></div>
   <button id="notesBtn" hidden title="Leave notes on the page (N)">Notes<span id="notesCount"></span></button></div>
 </nav>
 <section id="icons">
@@ -1496,6 +1500,44 @@ function surf(px,py,lift=0){
 }
 function seat(mesh,px,py,lift){ const {p,n}=surf(px,py,lift); mesh.position.copy(p); mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1), n); return mesh; }
 
+// ---- the ghost's face, as its own piece so other icons (the rocket) can wear exactly the same one ----
+// sf(px,py,lift) gives a point + normal on the icon's front for a feature drawn at reference pixel (px,py);
+// k scales the whole face (1 = the ghost's own size).
+let NOFACE=false;   // set while building an icon's faceless version (see faceless() below)
+function ghostFace(g, sf, k, opt={}){
+  if(NOFACE) return;
+  const seatF=(mesh,px,py,lift)=>{ const {p,n}=sf(px,py,lift*k); mesh.position.copy(p); mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1), n); return mesh; };
+  const ink=new THREE.MeshStandardMaterial({color:'#1b1b1b', roughness:0.55});
+  const white=new THREE.MeshStandardMaterial({color:'#ffffff', roughness:0.9});
+  const pink=new THREE.MeshStandardMaterial({color:opt.cheekColor||'#F6B6EC', roughness:1});
+  for(const ex of [182,258]){
+    const e=new THREE.Mesh(new THREE.SphereGeometry(1,40,28), ink); e.scale.set(0.19*k,0.21*k,0.07*k); g.add(seatF(e,ex,126,-0.012));
+    const h1=new THREE.Mesh(new THREE.SphereGeometry(1,24,16), white); h1.scale.set(0.055*k,0.055*k,0.03*k); g.add(seatF(h1,ex-7,119,0.05));
+    if(opt.highlights!==false){ const h2=new THREE.Mesh(new THREE.SphereGeometry(1,24,16), white); h2.scale.set(0.03*k,0.03*k,0.02*k); g.add(seatF(h2,ex+8,134,0.045)); }
+  }
+  const bt=opt.browTilt??0.05, by=opt.browY??80, sm=opt.smile??10;   // brow slope (+ = inner ends up), brow height, mouth curve
+  const bL=opt.browL||[bt,by], bR=opt.browR||[bt,by];   // [slope, height] per brow, left and right as you look at it
+  for(const [bx,tilt,bY,arc] of [[186,bL[0],bL[1],bL[2]||0],[252,-bR[0],bR[1],bR[2]||0]]){
+    if(!arc){ const b=new THREE.Mesh(new THREE.CapsuleGeometry(0.032*k,0.2*k,8,20), ink); seatF(b,bx,bY,0.012); b.rotateZ(Math.PI/2+tilt); g.add(b); continue; }
+    // a gently arched brow: the same length and thickness as the straight one, bowed up in the middle by arc
+    const pts=[]; for(let i=0;i<=16;i++){ const x=(i/16*2-1)*0.1; pts.push(new THREE.Vector3(x*k, arc*(1-(x/0.1)**2)*k-arc*k*0.5, 0)); }
+    const b=new THREE.Group(); b.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),32,0.032*k,14,false), ink));
+    for(const p of [pts[0],pts[16]]){ const c=new THREE.Mesh(new THREE.SphereGeometry(0.032*k,16,12), ink); c.position.copy(p); b.add(c); }
+    seatF(b,bx,bY,0.012); b.rotateZ(tilt); g.add(b);
+  }
+  if(opt.mouth!==false){ const pts=[]; for(let i=0;i<=20;i++){ const t=i/20; pts.push(sf(206+t*28, 168+Math.sin(t*Math.PI)*sm, 0.014*k).p); }
+    g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),40,0.028*k,14,false), ink));
+    for(const p of [pts[0],pts[20]]){ const c=new THREE.Mesh(new THREE.SphereGeometry(0.028*k,16,12), ink); c.position.copy(p); g.add(c); } }
+  { const a=0.05, b=0.15, r=0.035, P2=[[a,b],[-a,b],[-a,a],[-b,a],[-b,-a],[-a,-a],[-a,-b],[a,-b],[a,-a],[b,-a],[b,a],[a,a]], n=P2.length, pts=[];
+    for(let i=0;i<n;i++){ const p0=P2[(i-1+n)%n], v=P2[i], p1=P2[(i+1)%n];
+      const ua=[p0[0]-v[0],p0[1]-v[1]], ub=[p1[0]-v[0],p1[1]-v[1]], la=Math.hypot(...ua), lb=Math.hypot(...ub);
+      const A=[v[0]+ua[0]/la*r, v[1]+ua[1]/la*r], B=[v[0]+ub[0]/lb*r, v[1]+ub[1]/lb*r];
+      for(let q=0;q<=8;q++){ const t=q/8, u=1-t; pts.push(new THREE.Vector2(u*u*A[0]+2*u*t*v[0]+t*t*B[0], u*u*A[1]+2*u*t*v[1]+t*t*B[1])); } }
+    const geo=new THREE.ExtrudeGeometry(new THREE.Shape(pts),{depth:0.02, bevelEnabled:true, bevelThickness:0.012, bevelSize:0.012, bevelSegments:4, curveSegments:4});
+    geo.translate(0,0,-0.01); geo.scale(k,k,k);
+    if(opt.cheeks!==false) for(const bx of [158,282]) g.add(seatF(new THREE.Mesh(geo,pink),bx,160,0.006)); }
+}
+
 function buildGhost(){
   const g=new THREE.Group();
   const EX=1.38, EY=1.62, EZ=1.38, RES=128, half=RES/2;
@@ -1506,29 +1548,7 @@ function buildGhost(){
       for(let xi=0;xi<RES;xi++){ const x=(xi-half)/half*EX; f[zi*RES*RES+yi*RES+xi]=-ghostSDF(x,y,z); } } }
   mc.update(); mc.scale.set(EX,EY,EZ); g.add(mc);
 
-  // ---- face: clean 3D pieces wrapped onto the curved front ----
-  const ink=new THREE.MeshStandardMaterial({color:'#1b1b1b', roughness:0.55});
-  const white=new THREE.MeshStandardMaterial({color:'#ffffff', roughness:0.9});
-  const pink=new THREE.MeshStandardMaterial({color:'#F6B6EC', roughness:1});
-  for(const ex of [182,258]){
-    const e=new THREE.Mesh(new THREE.SphereGeometry(1,40,28), ink); e.scale.set(0.19,0.21,0.07); g.add(seat(e,ex,126,-0.012));
-    const h1=new THREE.Mesh(new THREE.SphereGeometry(1,24,16), white); h1.scale.set(0.055,0.055,0.03); g.add(seat(h1,ex-7,119,0.05));
-    const h2=new THREE.Mesh(new THREE.SphereGeometry(1,24,16), white); h2.scale.set(0.03,0.03,0.02); g.add(seat(h2,ex+8,134,0.045));
-  }
-  for(const [bx,tilt] of [[186,0.05],[252,-0.05]]){
-    const b=new THREE.Mesh(new THREE.CapsuleGeometry(0.032,0.2,8,20), ink); seat(b,bx,80,0.012); b.rotateZ(Math.PI/2+tilt); g.add(b);
-  }
-  { const pts=[]; for(let i=0;i<=20;i++){ const t=i/20; pts.push(surf(206+t*28, 168+Math.sin(t*Math.PI)*10, 0.014).p); }
-    g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),40,0.028,14,false), ink));
-    for(const p of [pts[0],pts[20]]){ const c=new THREE.Mesh(new THREE.SphereGeometry(0.028,16,12), ink); c.position.copy(p); g.add(c); } }
-  { const a=0.05, b=0.15, r=0.035, P2=[[a,b],[-a,b],[-a,a],[-b,a],[-b,-a],[-a,-a],[-a,-b],[a,-b],[a,-a],[b,-a],[b,a],[a,a]], n=P2.length, pts=[];
-    for(let i=0;i<n;i++){ const p0=P2[(i-1+n)%n], v=P2[i], p1=P2[(i+1)%n];
-      const ua=[p0[0]-v[0],p0[1]-v[1]], ub=[p1[0]-v[0],p1[1]-v[1]], la=Math.hypot(...ua), lb=Math.hypot(...ub);
-      const A=[v[0]+ua[0]/la*r, v[1]+ua[1]/la*r], B=[v[0]+ub[0]/lb*r, v[1]+ub[1]/lb*r];
-      for(let k=0;k<=8;k++){ const t=k/8, u=1-t; pts.push(new THREE.Vector2(u*u*A[0]+2*u*t*v[0]+t*t*B[0], u*u*A[1]+2*u*t*v[1]+t*t*B[1])); } }
-    const geo=new THREE.ExtrudeGeometry(new THREE.Shape(pts),{depth:0.02, bevelEnabled:true, bevelThickness:0.012, bevelSize:0.012, bevelSegments:4, curveSegments:4});
-    geo.translate(0,0,-0.01);
-    for(const bx of [158,282]) g.add(seat(new THREE.Mesh(geo,pink),bx,160,0.006)); }
+  ghostFace(g, surf, 1);
   g.position.y=0.05; g.userData.base=mc;
   // with fur on, the face floats out to sit on top of the coat
   const face=g.children.filter(o=>o!==mc).map(o=>{ const n=o.position.lengthSq()>1e-6 ? new THREE.Vector3(o.position.x,0,o.position.z).normalize() : new THREE.Vector3(0,0,1); return [o,o.position.clone(),n]; });
@@ -2108,7 +2128,7 @@ function buildChecker(it){
   return g;
 }
 
-function buildParts(it, E, sdfs, RES=128){
+function buildParts(it, E, sdfs, RES=128, blur=0){   // blur: smoothing passes over each field (0 = none)
   const g=new THREE.Group(), half=RES/2, mats=[], meshes=[], surfs=[];
   sdfs.forEach((sdf,ci)=>{
     const m=new THREE.MeshStandardMaterial({color:it.colors[ci], roughness:1, metalness:0}); mats.push(m);
@@ -2116,6 +2136,8 @@ function buildParts(it, E, sdfs, RES=128){
     for(let zi=0;zi<RES;zi++){ const z=(zi-half)/half*E[2];
       for(let yi=0;yi<RES;yi++){ const y=(yi-half)/half*E[1];
         for(let xi=0;xi<RES;xi++){ const x=(xi-half)/half*E[0]; f[zi*RES*RES+yi*RES+xi]=-sdf(x,y,z); } } }
+    for(let pass=0;pass<blur;pass++) for(const st of [1,RES,RES*RES]){ const src=f.slice(), n=RES*RES*RES;
+      for(let i=0;i<n;i++){ const a=src[i-st], c=src[i+st]; if(a!==undefined && c!==undefined) f[i]=(a+2*src[i]+c)/4; } }
     mc.update(); mc.scale.set(E[0],E[1],E[2]); g.add(mc); meshes.push(mc);
     const sf=surfaceFromMC(mc); sf.which=new Float32Array(sf.n/3).fill(ci); surfs.push(sf);
   });
@@ -2312,7 +2334,7 @@ function buildDiamond(it){
     for(let xi=0;xi<RES;xi++){ const x=(xi-half)/half*E[0]; f[zi*RES*RES+yi*RES+xi]=-sdf(x,y,z); } } }
   mc.update(); mc.scale.set(...E); g.add(mc); g.userData.base=mc;
   // one colour is picked (the light facets); the dark facets are the same colour a step darker
-  // (a touch warmer, less saturated and darker: brand Yellow #FFF839 gives about #D8CC1F)
+  // (a touch warmer, less saturated and darker: brand Yellow #FCF42B gives about #D8CC1F)
   const shade=()=>{ const h={}, c=new THREE.Color(it.colors[0]); c.getHSL(h, THREE.SRGBColorSpace); c.setHSL(h.h-2.5/360, h.s*0.75, h.l*0.795, THREE.SRGBColorSpace); it.colors[1]='#'+c.getHexString(); };
   g.userData.recolor=()=>{ shade(); u.cA.value.set(it.colors[0]); u.cB.value.set(it.colors[1]); glassCol.set(it.colors[0]);
     if(it.furCols) it.furCols.forEach((c,k)=>c.set(it.colors[Math.min(k,1)])); };
@@ -2340,41 +2362,467 @@ function buildCrown(it){
   return g;
 }
 
+// ---- rocket: a puffy toy rocket traced from the reference icon (pointed-arch nose, egg-round base, two
+// chunky rounded fins) in the ghost's cream, wearing the ghost's exact face (ghostFace, scaled down),
+// with a simple 3D fire coming out of its bottom: a round red teardrop flame, and a smaller yellow one set into its front ----
+// Outlines are in the icon's own pixels (700 × 1014, centre line x 338), 300 px to a world unit.
+// Stands upright, like the icon.
+const RK={ px:300, cx:338, cy:500, nose:15, base:460, bottom:735, cap:1.17, R:200, face:{py:330, k:0.72} };
+const rkW=(px,py)=>[(px-RK.cx)/RK.px, (RK.cy-py)/RK.px];   // icon px -> world
+function rkRpx(py){   // body half-width in icon px at height py: a tangent-ogive nose down to the widest point, then an egg-round base
+  if(py<=RK.base){ const L=RK.base-RK.nose, rho=(RK.R*RK.R+L*L)/(2*RK.R), s=RK.base-py; return Math.max(0, Math.sqrt(Math.max(0,rho*rho-s*s))+RK.R-rho); }
+  const u=(py-RK.base)/(RK.bottom-RK.base); return RK.R*Math.sqrt(Math.max(0,1-u*u));
+}
+const rkR=y=>rkRpx(RK.cy-y*RK.px)/RK.px;   // world
+const rkDR=y=>(rkR(y+0.004)-rkR(y-0.004))/0.008;
+const rkYtop=(RK.cy-RK.nose)/RK.px, rkYbot=(RK.cy-RK.bottom)/RK.px;
+const chaikin=(pts,n)=>{ for(let k=0;k<n;k++){ const o=[]; for(let i=0;i<pts.length;i++){ const a=pts[i], b=pts[(i+1)%pts.length];
+  o.push([a[0]*0.75+b[0]*0.25, a[1]*0.75+b[1]*0.25], [a[0]*0.25+b[0]*0.75, a[1]*0.25+b[1]*0.75]); } pts=o; } return pts; };   // rounds a polygon's corners
+// right fin (the left is its mirror): from the body out to a rounded shoulder, down the outer edge, round the foot and back up into the base
+const RK_FIN=chaikin([[480,430],[538,462],[600,515],[632,555],[640,605],[606,775],[585,798],[555,800],[445,712],[470,600]].map(([x,y])=>rkW(x,y)),3);
+// fire: a rounded base just under the rocket with tongues licking down and out from it, each tongue a
+// couple of tapering segments so it curls. The longest hangs from the middle; four shorter ones fan out
+// round it (left, right, front and back) so it looks like fire from any angle. The yellow inner flame is
+// the same idea, smaller, set forward so it shows on the front.
+function sdRoundCone3(px,py,pz,a,b,r1,r2){   // tapering capsule from point a (radius r1) to point b (radius r2)
+  const bx=b[0]-a[0], by=b[1]-a[1], bz=b[2]-a[2], l2=bx*bx+by*by+bz*bz, rr=r1-r2, a2=l2-rr*rr, il2=1/l2;
+  const ax=px-a[0], ay=py-a[1], az=pz-a[2], y=ax*bx+ay*by+az*bz, z=y-l2;
+  const qx=ax*l2-bx*y, qy=ay*l2-by*y, qz=az*l2-bz*y, x2=qx*qx+qy*qy+qz*qz, y2=y*y*l2, z2=z*z*l2, k=Math.sign(rr)*rr*rr*x2;
+  if(Math.sign(z)*a2*z2>k) return Math.sqrt(x2+z2)*il2-r2;
+  if(Math.sign(y)*a2*y2<k) return Math.sqrt(x2+y2)*il2-r1;
+  return (Math.sqrt(x2*a2*il2)+y*rr)*il2-r1;
+}
+// a tongue: a list of [x, y, z, radius] points, joined by tapering segments
+const rkTongue=(x,y,z,pts)=>{ let d=1e9; for(let i=0;i<pts.length-1;i++){ const A=pts[i], B=pts[i+1]; d=Math.min(d, sdRoundCone3(x,y,z,A,B,A[3],B[3])); } return d; };
+// each flame: a neck tucked up inside the rocket's bottom, a round belly, and a point hanging straight down,
+// all round the centre line (the yellow one sits a little forward, so it shows on the front of the red)
+const RK_FIRE={
+  red:   { top:[0,-0.72,0,0.12], belly:[0,-0.9,0,0.23], tip:[0,-1.46,0,0.035] },
+  yellow:{ top:[0,-0.84,0.1,0.07], belly:[0,-0.96,0.13,0.14], tip:[0,-1.3,0.09,0.025] },
+};
+const rkFire=(x,y,z,f)=>smin(sdRoundCone3(x,y,z,f.top,f.belly,f.top[3],f.belly[3]), sdRoundCone3(x,y,z,f.belly,f.tip,f.belly[3],f.tip[3]), 0.04);
+const rkExtrude=(d,z,h,r)=>{ const wx=d+r, wz=Math.abs(z)-h; return Math.min(Math.max(wx,wz),0)+Math.hypot(Math.max(wx,0),Math.max(wz,0))-r; };   // outline -> slab with rounded edges
+function buildRocket(it){
+  const E=[1.14,1.86,0.82], RES=170, half=RES/2;
+  // the 2D outlines only depend on x and y, so work them out once per column
+  const grid=poly=>{ const f=polySDF(poly), out=new Float32Array(RES*RES);
+    for(let yi=0;yi<RES;yi++) for(let xi=0;xi<RES;xi++) out[yi*RES+xi]=f(Math.abs((xi-half)/half*E[0]),(yi-half)/half*E[1]); return out; };
+  const at=(g,x,y)=>g[Math.round((y/E[1])*half+half)*RES+Math.round((x/E[0])*half+half)];
+  const fin=grid(RK_FIN);
+  const g=buildParts(it, E, [
+    (x,y,z)=>{ const rho=Math.hypot(x,z);                                                                   // cream body
+      const yb=(RK.cy-RK.base)/RK.px, body = y>rkYtop ? Math.hypot(rho,y-rkYtop) : y<yb ? ellipsoidSD(x,y-yb,z,RK.R/RK.px,yb-rkYbot,RK.R/RK.px) : (rho-rkR(y))/Math.sqrt(1+rkDR(y)**2);   // egg-round base: a true ellipsoid, so the bottom is smooth
+      return body; },                                                                                      // the whole body stays one smooth shape
+    (x,y,z)=>{ const rho=Math.hypot(x,z);                                                                   // green: fins + nose cap
+      const capD = y>rkYtop ? Math.hypot(rho,y-rkYtop) : (rho-rkR(y))/Math.sqrt(1+rkDR(y)**2);
+      return Math.min(rkExtrude(at(fin,x,y),z,0.1,0.1), Math.max(capD-0.004, RK.cap-y)); },
+    (x,y,z)=>rkFire(x,y,z,RK_FIRE.red),                                                                     // fire, red
+    (x,y,z)=>rkFire(x,y,z,RK_FIRE.yellow),                                                                  // inner flame, yellow
+    // (the nose cap is the body's own surface above RK.cap, a hair proud of it, so it's just a colour change)
+  ], RES, 3);
+  // the face sits on the front of the body where the icon's window is
+  const S2=S*RK.face.k, fy=(RK.cy-RK.face.py)/RK.px;
+  const rkSurf=(px,py,lift=0)=>{ const y=fy-(py-130)*S2, r=rkR(y), phi=(px-220)*S2/r;
+    const n=new THREE.Vector3(Math.sin(phi), -rkDR(y), Math.cos(phi)).normalize();
+    return {p:new THREE.Vector3(r*Math.sin(phi), y, r*Math.cos(phi)).addScaledVector(n,lift), n}; };
+  ghostFace(g, rkSurf, RK.face.k);
+  g.rotation.set(0,-0.45,0);   // upright, like the reference icon, turned to face the camera
+  return g;
+}
+
+// ---- light bulb: a round glass bulb narrowing into a neck, wearing the ghost's exact face (ghostFace), on a grey
+// screw base (two rounded rings and a domed cap). Outline traced from the reference, in its pixels: bulb
+// centre x 335, 165 px to a world unit (so the glass is the ghost's size, and the face fits it as it is).
+const BL={ px:165, cx:335, cy:480, glass:{y:385, R:165}, neck:{r:92, y0:470, y1:592}, rings:[603,651], ringR:96, cap:{y:690, rx:70, ry:50}, face:{dy:-0.04}, glow:{color:'#FCF42B', k:0.85} };   // glow: brand yellow, how strong at the centre
+function buildBulb(it, plain=false){   // plain: no face and no glow (the yellow bulb)
+  const W=py=>(BL.cy-py)/BL.px, u=v=>v/BL.px, gy=W(BL.glass.y), R=u(BL.glass.R);
+  const g=buildParts(it, [1.14,1.7,1.14], [
+    (x,y,z)=>{ const rho=Math.hypot(x,z), n=BL.neck, ny=(W(n.y0)+W(n.y1))/2, nh=(W(n.y0)-W(n.y1))/2;   // glass: sphere melting into the neck
+      return smin(Math.hypot(rho,y-gy)-R, sdRCyl(rho, y-ny, u(n.r), nh, 0.06), 0.32); },
+    (x,y,z)=>{ const rho=Math.hypot(x,z);                                                                   // grey base: two rings on a core, domed cap
+      let d=sdRCyl(rho, y-W(627), u(84), u(40), 0.04);
+      for(const ry of BL.rings) d=smin(d, sdRCyl(rho, y-W(ry), u(BL.ringR), u(22), u(20)), 0.02);
+      return smin(d, ellipsoidSD(x, y-W(BL.cap.y), z, u(BL.cap.rx), u(BL.cap.ry), u(BL.cap.rx)), 0.05); },
+  ], 150, 2);
+  // a soft brand-yellow glow in the middle of the glass: strongest where the glass faces you head on (the
+  // middle of the bulb as you see it, from any angle), fading to the cream at the rim; kept off the neck
+  if(plain) return g;
+  if(!BL.glow.off){ const m=g.children[0].material, E=[1.14,1.7,1.14];
+    const u={uGlow:{value:new THREE.Color(BL.glow.color)}, uC:{value:new THREE.Vector3(0,gy,0)}, uR:{value:R}, uE:{value:new THREE.Vector3(...E)}, uK:{value:BL.glow.k}};
+    m.onBeforeCompile=sh=>{ Object.assign(sh.uniforms,u);
+      sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vObj; uniform vec3 uE;').replace('#include <begin_vertex>','#include <begin_vertex>\nvObj=position*uE;');
+      sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vObj; uniform vec3 uGlow; uniform vec3 uC; uniform float uR; uniform float uK;')
+        .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\nfloat facing=clamp(dot(normal, normalize(vViewPosition)),0.0,1.0);\nfloat inner=1.0-smoothstep(1.02*uR, 1.45*uR, length(vObj-uC));\nfloat glow=pow(facing,2.2)*inner*uK;\ndiffuseColor.rgb=mix(diffuseColor.rgb, uGlow, glow);\ntotalEmissiveRadiance+=uGlow*glow*0.7;'); };
+    m.customProgramCacheKey=()=>'bulb-glow'; m.needsUpdate=true; }
+  // the face sits on the front of the glass, a touch below its middle
+  const fy=gy+BL.face.dy;
+  const blSurf=(px,py,lift=0)=>{ const y=fy-(py-130)*S, dy=y-gy, rho=Math.sqrt(Math.max(0,R*R-dy*dy)), phi=(px-220)*S/rho;
+    const p=new THREE.Vector3(rho*Math.sin(phi), y, rho*Math.cos(phi)), n=p.clone().sub(new THREE.Vector3(0,gy,0)).normalize();
+    return {p:p.addScaledVector(n,lift), n}; };
+  ghostFace(g, blSurf, 1, {highlights:false, browL:[0.05,80,0.03], browR:[-0.2,85], smile:6, cheekColor:'#EF62A5'});   // a determined look: brows drawn down to the middle, firmer smile
+  return g;
+}
+
+// ---- octopus: the ghost's own body shape (dome top, gently flaring sides) as the head, a little shorter and rounder,
+// in the ghost's cream, wearing the ghost's exact face, with eight short, chunky tentacles coming down from under
+// it and curling outward to round ends. Each tentacle's underside (the side facing in, which turns to face out
+// round the curl) is a raised light-green band (a second, narrower tube pushed out to that side) set with a row of
+// big pink pads.
+// head.base raises the ghost's bottom (a shorter, rounder head) and head.round softens it; thick: all the tentacles'
+// thickness. arm: short and chunky, tapering only slightly to a round end; it starts heading down and out, settles
+// to `hang` (a little out from straight down), then curls outward by `curl`.
+const OC={ head:{k:0.76, y:0.35, base:0.25, round:0.5}, oy:0.02, under:0.449, underK:0.651, thick:1,   // under/underK: the green tube's nudge and size, as fractions of the arm's thickness: a narrower tube pushed out to that side, so it stands proud of the arm as a raised, rounded band
+  arm:{start:[0.5,-0.3], heading:-0.85, hang:-1.3, len:1.08, rad:[0.26,0.19], N:64},
+  curl:[2.5,2.5,2.5,2.5,2.5,2.5,2.5,2.5],   // how far each tentacle curls out at the end (radians of turn)
+  scale:[1,0.94,1.04,0.96,1.02,0.95,1.03,0.97] };   // and a little variety in length
+// one tentacle's side profile in the (out, up) plane: it heads down and out, settles to hanging, then curls outward
+// by `curl` over its last stretch. Gives the centre line, thickness and underside direction.
+function ocProfile(curl){
+  const A=OC.arm, out=[], ds=A.len/(A.N-1), ss=(a,b,x)=>{ const t=Math.max(0,Math.min(1,(x-a)/(b-a))); return t*t*(3-2*t); };
+  let [r,y]=A.start;
+  for(let i=0;i<A.N;i++){ const t=i/(A.N-1);
+    const th=A.heading+(A.hang-A.heading)*ss(0,0.3,t)+curl*ss(0.18,1,t)**1.3;   // heading: settle to hanging, then curl out
+    out.push({r, y, rad:(A.rad[0]+(A.rad[1]-A.rad[0])*t**0.9)*OC.thick, nr:Math.sin(th), ny:-Math.cos(th)});   // underside: the tangent turned a quarter
+    r+=Math.cos(th)*ds; y+=Math.sin(th)*ds; }
+  return out;
+}
+// distance to a profile's centre line (and the thickness there), on a grid in the (out, up) plane
+const OCG={ r0:-0.3, r1:1.75, y0:-2.05, y1:0.25, h:0.011 }, ocCache=new Map();   // grids are cached by curl + thickness, so matching tentacles share one
+function ocGrid(prof, off, radK){
+  const nx=Math.ceil((OCG.r1-OCG.r0)/OCG.h)+1, ny=Math.ceil((OCG.y1-OCG.y0)/OCG.h)+1, dc=new Float32Array(nx*ny), rad=new Float32Array(nx*ny);
+  const C=prof.map(q=>[q.r+q.nr*off*q.rad, q.y+q.ny*off*q.rad, q.rad*radK]);   // off: as a fraction of the thickness there
+  for(let j=0;j<ny;j++) for(let i=0;i<nx;i++){ const r=OCG.r0+i*OCG.h, y=OCG.y0+j*OCG.h; let best=1e9, bd=0, br=0;
+    for(let k=0;k<C.length-1;k++){ const A=C[k], B=C[k+1], vx=B[0]-A[0], vy=B[1]-A[1], L=vx*vx+vy*vy, t=Math.max(0,Math.min(1,((r-A[0])*vx+(y-A[1])*vy)/L));
+      const d=Math.hypot(r-A[0]-vx*t, y-A[1]-vy*t), rr=A[2]+(B[2]-A[2])*t; if(d-rr<best){ best=d-rr; bd=d; br=rr; } }
+    dc[j*nx+i]=bd; rad[j*nx+i]=br; }
+  return {nx,ny,dc,rad};
+}
+function ocTube(G,r,y,w){   // 3D distance to one tentacle, from its plane coordinates (bilinear lookup)
+  const fx=(r-OCG.r0)/OCG.h, fy=(y-OCG.y0)/OCG.h;
+  if(fx<0||fy<0||fx>=G.nx-1||fy>=G.ny-1) return 1;
+  const i=Math.floor(fx), j=Math.floor(fy), tx=fx-i, ty=fy-j, a=j*G.nx+i;
+  const lerp=(F)=>(F[a]*(1-tx)+F[a+1]*tx)*(1-ty)+(F[a+G.nx]*(1-tx)+F[a+G.nx+1]*tx)*ty;
+  return Math.hypot(lerp(G.dc), w)-lerp(G.rad);
+}
+// the ghost's body without its wavy hem: dome over flaring sides, closed underneath with a soft round edge
+function ocGhostBody(x,y,z){
+  const rho=Math.hypot(x,z), body = y>G.yc ? Math.hypot(rho, y-G.yc)-G.R : rho-sideR(y);
+  return smaxk(body, G.yb+OC.head.base-y, OC.head.round);
+}
+function buildOctopus(it, res=160){
+  const O=OC.oy, {k:hk, y:hy}=OC.head;
+  const arms=OC.curl.map((c,i)=>{ const a=(i+0.5)/8*TAU, prof=ocProfile(c), key=c.toFixed(3)+'|'+OC.thick.toFixed(3);
+    if(!ocCache.has(key)) ocCache.set(key, {body:ocGrid(prof,0,1), under:ocGrid(prof,OC.under,OC.underK)});
+    return {c:Math.cos(a), s:Math.sin(a), sc:OC.scale[i], prof, ...ocCache.get(key)}; });
+  if(ocCache.size>120) ocCache.clear();
+  // each tentacle stays in its own upright plane, so away from the middle only the nearest three can reach a point
+  const arm=(key,x,y,z)=>{ let d=1e9; const near=Math.hypot(x,z)<0.4, k0=Math.floor(((Math.atan2(z,x)/TAU)+1)*8)%8;
+    for(let j=near?0:-1;j<(near?8:2);j++){ const A=arms[near?j:(k0+j+8)%8], r=(x*A.c+z*A.s)/A.sc, w=(-x*A.s+z*A.c)/A.sc; d=Math.min(d, ocTube(A[key],r,y/A.sc,w)*A.sc); } return d; };
+  const head=(x,y,z)=>ocGhostBody(x/hk,(y-hy)/hk,z/hk)*hk;
+  const g=buildParts(it, [1.5,1.52,1.5], [
+    (x,Y,z)=>{ const y=Y-O; return smin(head(x,y,z), arm('body',x,y,z), 0.16); },   // head + tentacles
+    (x,Y,z)=>arm('under',x,Y-O,z),                                                  // green undersides
+  ], res, 1);
+  // suckers: one row of big round pads along the top of each tentacle's green band, wherever the strip faces out
+  // or down (further up it faces in, under the octopus, where they wouldn't be seen)
+  { const geo=new THREE.SphereGeometry(1,18,12), mat=new THREE.MeshStandardMaterial({color:it.colors[2], roughness:0.9});
+    const spots=[], up=new THREE.Vector3(0,0,1);
+    for(const A of arms){ const P=A.prof; let acc=0;
+      for(let i=1;i<P.length-2;i++){ const a=P[i-1], q=P[i]; acc+=Math.hypot(q.r-a.r,q.y-a.y); if(q.nr<-0.55 || acc<0.14) continue; acc=0;   // only where the strip faces out or down
+        const rg=q.rad*OC.underK*A.sc;
+        const u=OC.under*q.rad, C=new THREE.Vector3((q.r+q.nr*u)*A.c, q.y+q.ny*u, (q.r+q.nr*u)*A.s).multiplyScalar(A.sc);
+        const n=new THREE.Vector3(q.nr*A.c, q.ny, q.nr*A.s), b=new THREE.Vector3(-A.s,0,A.c);
+        spots.push({p:C.clone().addScaledVector(n.normalize(),rg*0.98).add(new THREE.Vector3(0,O,0)), n, s:0.08*A.sc*Math.sqrt(q.rad/0.24)}); } }   // (rad already includes the thickness)
+    const im=new THREE.InstancedMesh(geo,mat,spots.length), m4=new THREE.Matrix4(), qq=new THREE.Quaternion();
+    spots.forEach((sp,k)=>{ qq.setFromUnitVectors(up,sp.n); m4.compose(sp.p,qq,new THREE.Vector3(sp.s,sp.s,sp.s*0.45)); im.setMatrixAt(k,m4); });
+    g.add(im); }
+  // the face: exactly where it sits on the ghost, scaled with the head
+  const ocSurf=(px,py,lift=0)=>{ const {p,n}=surf(px,py,lift/hk); return {p:p.multiplyScalar(hk).add(new THREE.Vector3(0,hy+O,0)), n}; };
+  ghostFace(g, ocSurf, hk);
+  return g;
+}
+
+// ---- shared by the animal heads: the ghost's face wrapped onto the front of a sphere (centre height cy, radius R),
+// its middle at height fy, scaled by k ----
+function sphereFace(g, cy, R, fy, k){
+  const S2=S*k;
+  ghostFace(g, (px,py,lift=0)=>{ const y=fy-(py-130)*S2, dy=y-cy, rho=Math.sqrt(Math.max(0,R*R-dy*dy)), phi=(px-220)*S2/rho;
+    const p=new THREE.Vector3(rho*Math.sin(phi), y, rho*Math.cos(phi)), n=p.clone().sub(new THREE.Vector3(0,cy,0)).normalize();
+    return {p:p.addScaledVector(n,lift), n}; }, k);
+}
+// a point turned about the z axis (a) then the y axis (b), for shaping tilted parts
+function rotZY(x,y,z,a,b){ const ca=Math.cos(a), sa=Math.sin(a), x1=x*ca+y*sa, y1=-x*sa+y*ca, cb=Math.cos(b), sb=Math.sin(b); return [x1*cb-z*sb, y1, x1*sb+z*cb]; }
+
+// ---- moose head: a very simple, cute moose: a round head with a soft drooping muzzle (two little nostrils), small
+// ears out to the sides and two flat, rounded, palm-shaped antlers, wearing the ghost's exact face ----
+const MO={ head:{y:0.25, R:0.85}, muzzle:{c:[0,-0.42,0.34], r:[0.5,0.4,0.48]}, ear:{c:[0.8,0.5,-0.05], r:[0.3,0.13,0.08], tilt:0.45},
+  antler:{at:[0.5,0.78,-0.05], tilt:0.35, back:0.25, th:0.085}, face:{y:0.36, k:0.78}, off:0.22 };
+// the right antler's outline (the left mirrors it): out from a short stem into a broad palm with rounded points along the top
+const MO_ANTLER=chaikin([[0,-0.08],[0.28,-0.07],[0.52,-0.02],[0.7,0.1],[0.8,0.28],[0.74,0.44],[0.66,0.32],[0.6,0.5],[0.5,0.56],
+  [0.45,0.38],[0.36,0.52],[0.26,0.5],[0.25,0.32],[0.17,0.18],[0.08,0.1],[0,0.08]],2);
+function buildMoose(it){
+  const O=MO.off, ant2=polySDF(MO_ANTLER), A=MO.antler;
+  const g=buildParts(it, [1.45,1.5,1.0], [
+    (x,Y,z)=>{ const y=Y+O, ax=Math.abs(x);                                                             // head, muzzle, ears
+      let d=smin(Math.hypot(x,y-MO.head.y,z)-MO.head.R, ellipsoidSD(x-MO.muzzle.c[0],y-MO.muzzle.c[1],z-MO.muzzle.c[2],...MO.muzzle.r), 0.28);
+      const [ex,ey,ez]=rotZY(ax-MO.ear.c[0],y-MO.ear.c[1],z-MO.ear.c[2],MO.ear.tilt,0);
+      return smin(d, ellipsoidSD(ex,ey,ez,...MO.ear.r), 0.08); },
+    (x,Y,z)=>{ const y=Y+O, [u,v,w]=rotZY(Math.abs(x)-A.at[0],y-A.at[1],z-A.at[2],-A.tilt,A.back);         // antlers
+      return rkExtrude(ant2(u,v),w,A.th,0.06); },
+  ], 150, 2);
+  // nostrils: two little dark ovals on the front of the muzzle
+  { const m=new THREE.MeshStandardMaterial({color:'#3b2f27', roughness:0.6}), [mx,my,mz]=MO.muzzle.c, [rx,ry,rz]=MO.muzzle.r;
+    for(const sx of [-1,1]){ const x=sx*0.17, y=my-0.06, z=mz+rz*Math.sqrt(Math.max(0,1-(x/rx)**2-((y-my)/ry)**2));
+      const n=new THREE.Vector3(x/(rx*rx),(y-my)/(ry*ry),(z-mz)/(rz*rz)).normalize();
+      const e=new THREE.Mesh(new THREE.SphereGeometry(1,24,16), m); e.scale.set(0.055,0.075,0.03);
+      e.position.set(x,y-O,z).addScaledVector(n,-0.008); e.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),n); g.add(e); } }
+  sphereFace(g, MO.head.y-O, MO.head.R, MO.face.y-O, MO.face.k);
+  return g;
+}
+
+// ---- elephant head: a round head with big, round ears out to the sides (pink inside) and a trunk that drops from
+// between the cheeks and curls up and forward at the tip, wearing the ghost's exact face ----
+const EL={ head:{y:0.22, R:0.85}, ear:{c:[0.92,0.28,-0.2], r:[0.62,0.72,0.09], turn:0.5, inner:0.74}, face:{y:0.4, k:0.76}, off:-0.06,
+  trunk:[[0,-0.08,0.68,0.25],[0,-0.42,0.86,0.21],[0,-0.75,0.92,0.17],[0,-1.0,0.88,0.14],[0,-1.1,1.0,0.12],[0,-1.0,1.12,0.105],[0,-0.86,1.13,0.1]] };
+const EL_TRUNK=(()=>{ const P=EL.trunk, out=[], N=28;   // the trunk's centre line, smoothed (Catmull-Rom)
+  for(let i=0;i<N;i++){ const f=i/(N-1)*(P.length-1), k=Math.min(P.length-2,Math.floor(f)), t=f-k, p0=P[Math.max(0,k-1)], p1=P[k], p2=P[k+1], p3=P[Math.min(P.length-1,k+2)];
+    out.push([0,1,2,3].map(j=>0.5*((2*p1[j])+(-p0[j]+p2[j])*t+(2*p0[j]-5*p1[j]+4*p2[j]-p3[j])*t*t+(-p0[j]+3*p1[j]-3*p2[j]+p3[j])*t*t*t))); }
+  return out; })();
+function buildElephant(it){
+  const O=EL.off, E=EL.ear;
+  const ear=(x,y,z,k,dz)=>{ const [u,v,w]=rotZY(Math.abs(x)-E.c[0],y-E.c[1],z-E.c[2],0,-E.turn); return ellipsoidSD(u,v,w-dz,E.r[0]*k,E.r[1]*k,E.r[2]*(k<1?0.9:1)); };
+  const g=buildParts(it, [1.62,1.42,1.3], [
+    (x,Y,z)=>{ const y=Y+O;                                                                                // head, ears, trunk
+      let d=smin(Math.hypot(x,y-EL.head.y,z)-EL.head.R, ear(x,y,z,1,0), 0.12);
+      return smin(d, rkTongue(x,y,z,EL_TRUNK), 0.14); },
+    (x,Y,z)=>ear(x,Y+O,z,E.inner,0.045),                                                                   // inside of the ears, pink (set forward, so it shows on the front)
+  ], 160, 2);
+  sphereFace(g, EL.head.y-O, EL.head.R, EL.face.y-O, EL.face.k);
+  // the mouth sits behind the trunk, so leave it off (its round end caps would otherwise poke through)
+  { const i=g.children.findIndex(o=>o.geometry?.type==='TubeGeometry'); if(i>=0) g.children.splice(i,3).forEach(o=>{ o.parent=null; o.geometry.dispose(); }); }
+  return g;
+}
+
+// ---- thought bubble: a puffy, pillowy cloud (a soft oval ringed with round bumps, bigger along the top) wearing the
+// ghost's exact face, with two little bubbles trailing off its lower left ----
+const TB={ body:{c:[0.08,0.25,0], r:[1.0,0.7,0.5]}, ring:{rx:0.95, ry:0.6, n:8, big:0.5, small:0.38, z:0.78},
+  trail:[[-0.72,-0.72,0.06,0.2],[-1.02,-1.08,0.08,0.12]], face:{k:0.85, dy:0}, off:0.05 };
+function buildThought(it, plain=false){   // plain: no face (the abstract Cloud)
+  const [cx,cy,cz]=TB.body.c, [rx,ry,rz]=TB.body.r, R=TB.ring, O=TB.off;
+  // the bumps round the edge: bigger at the top, smaller underneath, each a little flattened front to back
+  const bumps=[]; for(let i=0;i<R.n;i++){ const a=i/R.n*TAU+Math.PI/R.n, top=(Math.sin(a)+1)/2;
+    bumps.push([cx+R.rx*Math.cos(a), cy+R.ry*Math.sin(a), R.small+(R.big-R.small)*top]); }
+  const cloud=(x,y,z)=>{ let d=ellipsoidSD(x-cx,y-cy,z-cz,rx,ry,rz);
+    for(const [bx,by,br] of bumps) d=smin(d, ellipsoidSD(x-bx,y-by,z,br,br,br*R.z), 0.12);
+    return d; };
+  const g=buildParts(it, [1.5,1.4,0.7], [
+    (x,Y,z)=>{ const y=Y+O; let d=cloud(x,y,z);
+      for(const [tx,ty,tz,tr] of TB.trail) d=Math.min(d, ellipsoidSD(x-tx,y-ty,z-tz,tr,tr,tr*0.85));
+      return d; },
+  ], 160, 2);
+  if(plain) return g;
+  // the face, seated on the cloud's real front surface (found by stepping in from the front), so the bumps
+  // along the top don't swallow the brows
+  const fk=TB.face.k, S2=S*fk, fy=cy+TB.face.dy;
+  ghostFace(g, (px,py,lift=0)=>{ const x=cx+(px-220)*S2, y=fy-(py-130)*S2;
+    let z=1, zo=1; while(z>-0.5 && cloud(x,y,z)>0){ zo=z; z-=0.02; }
+    for(let k=0;k<20;k++){ const m=(z+zo)/2; if(cloud(x,y,m)>0) zo=m; else z=m; }
+    const e=0.004, n=new THREE.Vector3(cloud(x+e,y,z)-cloud(x-e,y,z), cloud(x,y+e,z)-cloud(x,y-e,z), cloud(x,y,z+e)-cloud(x,y,z-e)).normalize();
+    return {p:new THREE.Vector3(x,y-O,z).addScaledVector(n,lift), n}; }, fk);
+  return g;
+}
+
+// ---- laptop: an extremely simple laptop in soft grey whose body is the face: the ghost's eyes and brows on the
+// wide bezel above a blank dark screen, the plus cheeks on the deck either side of the keys, and the smile where
+// the trackpad would be. Two rows of square cream keys. The lid leans back a little from a hinge at the back.
+const LP={ base:{w:0.85, d:0.58, h:0.085, y:-0.6, r:0.08}, lid:{l:1.3, t:0.065, lean:0.24, r:0.065},
+  screen:{v0:0.1, v1:0.76, side:0.1}, keys:{cols:4, rows:2, size:0.12, z0:-0.33, gap:0.025, h:0.035},
+  face:{k:0.62, brow:1.21, cheekX:0.69, mouthZ:0.3, mouthK:1.6} };
+function buildLaptop(it){
+  const B=LP.base, L=LP.lid, top=B.y+B.h, SC=LP.screen;
+  const H=[0, top-0.005, -B.d+0.03], ct=Math.cos(L.lean), st=Math.sin(L.lean);   // hinge, at the back edge of the base
+  const toLid=(x,y,z)=>{ const dy=y-H[1], dz=z-H[2]; return [x, dy*ct-dz*st, dy*st+dz*ct]; };   // world -> lid (x, up the lid, out of the screen)
+  const fromLid=(x,v,w)=>new THREE.Vector3(x, H[1]+v*ct+w*st, H[2]-v*st+w*ct);
+  const sw=B.w-SC.side, sv=(SC.v0+SC.v1)/2, sh=(SC.v1-SC.v0)/2;
+  const K=LP.keys, kw=K.size, x0=-(K.cols*2*kw+(K.cols-1)*K.gap)/2+kw;   // square keys, close together, centred
+  const keys=[]; for(let r=0;r<K.rows;r++) for(let c=0;c<K.cols;c++) keys.push([x0+c*(2*kw+K.gap), K.z0+r*(2*kw+K.gap)]);
+  const g=buildParts(it, [0.98,0.95,1.0], [
+    (x,y,z)=>{ const [lx,v,w]=toLid(x,y,z);                                                                  // grey shell: base + lid
+      return Math.min(sdRBox(x, y-B.y, z, B.w, B.h, B.d, B.r), sdRBox(lx, v-L.l/2, w, B.w, L.l/2, L.t, L.r)); },
+    (x,y,z)=>{ let d=1e9; for(const [kx,kz] of keys) d=Math.min(d, sdRBox(x-kx, y-top, z-kz, kw, K.h, kw, 0.03)); return d; },   // cream keys
+    (x,y,z)=>{ const [lx,v,w]=toLid(x,y,z); return sdRBox(lx, v-sv, w-L.t, sw, sh, 0.035, 0.035); },             // blank dark screen
+  ], 190, 2);
+  // the face, spread over the laptop: ghostFace asks for each feature by its spot on the ghost's face (eyes and
+  // brows up top, cheeks out to the sides, the smile low in the middle), and each goes to its place here
+  const F=LP.face, fk=F.k, S2=S*fk, up=new THREE.Vector3(0,1,0), lidN=fromLid(0,0,1).sub(fromLid(0,0,0)).normalize();
+  const keysZ=K.z0+(K.rows-1)*(kw+K.gap/2);
+  ghostFace(g, (px,py,lift=0)=>{
+    if(py<150) return { p:fromLid((px-220)*S2, F.brow-(py-80)*S2, L.t+lift), n:lidN.clone() };                   // eyes + brows, on the bezel
+    if(px<190||px>250) return { p:new THREE.Vector3(Math.sign(px-220)*F.cheekX, top+lift, keysZ), n:up.clone() };  // cheeks, beside the keys
+    return { p:new THREE.Vector3((px-220)*S2*F.mouthK, top+lift, F.mouthZ+(py-173)*S2*F.mouthK), n:up.clone() };   // smile, where the trackpad was
+  }, fk);
+  return g;
+}
+
+// ---- laptop, screen face (the first version): the same simple grey laptop with the ghost's face on a cream screen,
+// two rows of square cream keys and a dark grey trackpad ----
+const LP1={ base:{w:0.85, d:0.58, h:0.085, y:-0.54, r:0.08}, lid:{l:1.12, t:0.065, lean:0.24, r:0.065}, bezel:0.1,
+  keys:{cols:4, rows:2, size:0.12, z0:-0.31, gap:0.025, h:0.035}, pad:{w:0.38, d:0.17, z:0.32}, face:{k:0.72, dv:0.02} };
+function buildLaptopScreen(it){
+  const B=LP1.base, L=LP1.lid, top=B.y+B.h;
+  const H=[0, top-0.005, -B.d+0.03], ct=Math.cos(L.lean), st=Math.sin(L.lean);
+  const toLid=(x,y,z)=>{ const dy=y-H[1], dz=z-H[2]; return [x, dy*ct-dz*st, dy*st+dz*ct]; };
+  const fromLid=(x,v,w)=>new THREE.Vector3(x, H[1]+v*ct+w*st, H[2]-v*st+w*ct);
+  const sw=B.w-LP1.bezel, sh=L.l/2-LP1.bezel;
+  const K=LP1.keys, kw=K.size, x0=-(K.cols*2*kw+(K.cols-1)*K.gap)/2+kw;
+  const keys=[]; for(let r=0;r<K.rows;r++) for(let c=0;c<K.cols;c++) keys.push([x0+c*(2*kw+K.gap), K.z0+r*(2*kw+K.gap)]);
+  const g=buildParts(it, [0.98,0.8,0.92], [
+    (x,y,z)=>{ const [lx,v,w]=toLid(x,y,z);                                                                  // grey shell
+      return Math.min(sdRBox(x, y-B.y, z, B.w, B.h, B.d, B.r), sdRBox(lx, v-L.l/2, w, B.w, L.l/2, L.t, L.r)); },
+    (x,y,z)=>{ const [lx,v,w]=toLid(x,y,z); let d=sdRBox(lx, v-L.l/2, w-L.t, sw, sh, 0.03, 0.03);           // cream: screen and keys
+      for(const [kx,kz] of keys) d=Math.min(d, sdRBox(x-kx, y-top, z-kz, kw, K.h, kw, 0.03));
+      return d; },
+    (x,y,z)=>sdRBox(x, y-top+0.012, z-LP1.pad.z, LP1.pad.w, 0.03, LP1.pad.d, 0.035),                         // dark grey trackpad
+  ], 190, 2);
+  const fk=LP1.face.k, S2=S*fk, nrm=fromLid(0,0,1).sub(fromLid(0,0,0)).normalize();
+  ghostFace(g, (px,py,lift=0)=>({ p:fromLid((px-220)*S2, L.l/2+LP1.face.dv-(py-130)*S2, L.t+0.028+lift), n:nrm.clone() }), fk);
+  return g;
+}
+
+// ---- tablet: a chunky, soft-cornered tablet in the ghost's cream, held sideways, with a blank dark screen in the
+// middle. The face is on the frame: an eye and brow on each side of the screen, the plus cheeks below them, and
+// a little smile in the bottom edge ----
+const TA={ w:0.95, h:0.72, t:0.03, corner:0.3, edge:0.08, screen:{w:0.5, h:0.5, corner:0.12, t:0.006, r:0.02},   // t + edge = half the thickness
+  face:{k:0.62, x:0.73, eyeY:0.2, cheekY:-0.22, mouthY:-0.61} };
+function buildTablet(it){
+  const rrect=(x,y,w,h,c)=>{ const qx=Math.abs(x)-w+c, qy=Math.abs(y)-h+c; return Math.hypot(Math.max(qx,0),Math.max(qy,0))+Math.min(Math.max(qx,qy),0)-c; };
+  const SC=TA.screen, front=TA.t+TA.edge;
+  const g=buildParts(it, [1.05,0.82,0.2], [
+    (x,y,z)=>rkExtrude(rrect(x,y,TA.w,TA.h,TA.corner), z, TA.t, TA.edge),                                    // cream body
+    (x,y,z)=>rkExtrude(rrect(x,y,SC.w,SC.h,SC.corner), z-front, SC.t, SC.r),                                  // blank dark screen
+  ], 180, 2);
+  // the face on the frame: ghostFace asks for each feature by its spot on the ghost's face, and each goes to its place here
+  const F=TA.face, fk=F.k, S2=S*fk, n=new THREE.Vector3(0,0,1);   // front: the frame's flat face
+  ghostFace(g, (px,py,lift=0)=>{
+    const side=Math.sign(px-220);
+    if(py<150) return { p:new THREE.Vector3(side*F.x+(px-(side<0?182:258))*S2, F.eyeY-(py-126)*S2, front+lift), n:n.clone() };   // eye + brow
+    if(px<190||px>250) return { p:new THREE.Vector3(side*F.x, F.cheekY, front+lift), n:n.clone() };                             // cheek
+    return { p:new THREE.Vector3((px-220)*S2, F.mouthY-(py-173)*S2, front+lift), n:n.clone() };                                  // smile
+  }, fk);
+  return g;
+}
+
+// ---- spiral: a short, thick, soft coil (a fat tube wound into a couple of loops, with round ends), lying on a
+// diagonal like a springy squiggle. Abstract: takes any colour and fur, like the others ----
+const SP={ R:0.4, turns:2.25, pitch:0.78, r:0.17, tilt:-0.75 };   // pitch: rise per turn (open, so the loops read)
+function buildSpiral(it){
+  const T=SP.turns*TAU, k=SP.pitch/TAU, y0=-k*T/2;   // centre line: (R cos t, y0 + k t, R sin t), t in [0, T]
+  const d2=(x,y,z,t)=>{ const dx=x-SP.R*Math.cos(t), dy=y-y0-k*t, dz=z-SP.R*Math.sin(t); return dx*dx+dy*dy+dz*dz; };
+  const sdf=(x,y,z)=>{ const th=Math.atan2(z,x); let best=1e9;
+    // try the turn whose height is nearest, and its neighbours, refining each with a few golden-section steps
+    const k0=Math.round(((y-y0)/k-th)/TAU);
+    for(let j=k0-1;j<=k0+1;j++){ let a=th+j*TAU-1.2, b=th+j*TAU+1.2; a=Math.max(0,a); b=Math.min(T,b); if(a>b) continue;
+      for(let q=0;q<14;q++){ const m1=b-(b-a)*0.618, m2=a+(b-a)*0.618; if(d2(x,y,z,m1)<d2(x,y,z,m2)) b=m2; else a=m1; }
+      best=Math.min(best, d2(x,y,z,(a+b)/2)); }
+    return Math.sqrt(best)-SP.r; };
+  const g=buildParts(it, [0.62,1.05,0.62], [sdf], 160, 1);
+  g.rotation.set(0.25,0,SP.tilt);   // on a diagonal, tipped toward you a little so the loops show
+  return g;
+}
+
+// ---- pyramid: a square-based pyramid with softly rounded edges, lying on its side with its point toward the
+// right and turned a little so two faces and the base edge show. Abstract: any colour and fur ----
+const PY={ size:1.25, h:0.78, r:0.08 };   // size: base edge; h: height as a fraction of it; r: edge rounding
+function sdPyramid(px,py,pz,h){   // unit square base on y=0, apex at (0,h,0)
+  if(py<0) return Math.hypot(Math.max(Math.abs(px)-0.5,0), py, Math.max(Math.abs(pz)-0.5,0));   // under the base: distance to the base square
+  const m2=h*h+0.25; let x=Math.abs(px), z=Math.abs(pz); if(z>x){ const t=x; x=z; z=t; } x-=0.5; z-=0.5;
+  const qx=z, qy=h*py-0.5*x, qz=h*x+0.5*py, s=Math.max(-qx,0), t=Math.min(1,Math.max(0,(qy-0.5*z)/(m2+0.25)));
+  const a=m2*(qx+s)*(qx+s)+qy*qy, b=m2*(qx+0.5*t)*(qx+0.5*t)+(qy-m2*t)*(qy-m2*t);
+  const d2=Math.min(qy,-qx*m2-qy*0.5)>0?0:Math.min(a,b);
+  const d=Math.sqrt((d2+qz*qz)/m2)*Math.sign(Math.max(qz,-py));
+  return d<0 ? Math.max(d,-py) : d;   // inside: the base may be nearer than the sides
+}
+function buildPyramid(it){
+  const L=PY.size-2*PY.r, H=PY.h*PY.size, h=(H-2*PY.r)/L, yc=H/3;   // shrink, then grow back by r so every edge is round
+  const g=buildParts(it, [0.95,0.95,0.95], [(x,y,z)=>sdPyramid(x/L,(y+yc-PY.r)/L,z/L,h)*L-PY.r], 150, 1);
+  g.rotation.set(0.35,-0.15,-Math.PI/2);   // point to the right, base turned toward you, like the reference
+  return g;
+}
+
+// ---- planet: a big round green planet with a few soft darker-green wavy bands wrapping round it, and a flat pink
+// ring tipped across it. Only the ring is furry (the fur grows from the ring's surface alone, and only the ring's
+// skin darkens under it) ----
+const PL={ R:0.76, bands:[[0.5,0.12],[0.0,0.14],[-0.5,0.12]],   // bands: [height, half-width] on the planet
+  ring:{R:1.06, r:0.042, flat:0.32, tiltX:-0.62, tiltZ:0.24} };     // ring cross-section: r tall, r/flat wide
+function buildPlanet(it){
+  const Q=PL.ring, cx=Math.cos(Q.tiltX), sx=Math.sin(Q.tiltX), cz=Math.cos(Q.tiltZ), sz=Math.sin(Q.tiltZ);
+  const sphere=(x,y,z)=>Math.hypot(x,y,z)-PL.R;
+  // the bands follow a gentle wave round the planet
+  const band=(x,y,z)=>{ const th=Math.atan2(z,x), w=0.055*Math.sin(3*th+0.6)+0.03*Math.sin(5*th-1.1); let d=1e9;
+    for(const [c,hw] of PL.bands) d=Math.min(d, Math.abs(y-c*PL.R-w)-hw); return d; };
+  const g=buildParts(it, [1.25,0.9,1.25], [
+    sphere,                                                                                                  // green planet
+    (x,y,z)=>Math.max(sphere(x,y,z)-0.004, band(x,y,z)),                                                    // darker green waves, a hair proud of it
+    (x,y,z)=>{ const x1=x*cz+y*sz, y1=-x*sz+y*cz, y2=y1*cx+z*sx, z2=-y1*sx+z*cx;                          // flat pink ring, in its own tipped frame
+      return Math.hypot(Math.hypot(x1,z2)-Q.R, y2/Q.flat)*Q.flat-Q.r; },
+  ], 180, 1);
+  // fur on the ring only: keep just the ring's triangles in the fur surface
+  { const s0=g.userData.surface, keep=[]; for(let t=0;t<s0.n/3;t++) if(s0.which[t]===2) keep.push(t);
+    const pos=new Float32Array(keep.length*9), nor=new Float32Array(keep.length*9);
+    keep.forEach((t,i)=>{ pos.set(s0.pos.subarray(t*9,t*9+9),i*9); nor.set(s0.nor.subarray(t*9,t*9+9),i*9); });
+    g.userData.surface={pos, nor, which:new Float32Array(keep.length).fill(2), n:keep.length*3}; }
+  g.userData.setSkin=on=>{ g.children.forEach((m,i)=>{ if(m.material?.color && i<3) m.material.color.set(it.colors[i]); }); if(on) g.children[2].material.color.multiplyScalar(0.8); };   // the thin ring shows its skin, so it only darkens a little
+  return g;
+}
+
 // ---- icon catalogue ----
+// builds an icon with ghostFace switched off, for the faceless versions
+const faceless=f=>{ NOFACE=true; try{ return f(); } finally{ NOFACE=false; } };
 const ICONS={
   flower:{cat:'abstract', label:'Flower', colors:['#F0AE3C'], fur:false, furLen:0.25, comb:0.55, build:it=>buildFlower()},
-  hashtag:{cat:'abstract', label:'Hashtag', colors:['#F0AE3C'], fur:false, furLen:0.1, comb:0.15, build:it=>buildHashtag(it)},
+  hashtag:{hidden:true, cat:'abstract', label:'Hashtag', colors:['#F0AE3C'], fur:false, furLen:0.1, comb:0.15, build:it=>buildHashtag(it)},
   aistar:{cat:'abstract', label:'AI Star', colors:['#9C7BEA'], fur:false, furLen:0.1, comb:0.45, build:it=>buildAIStar(it)},
   heart:  {cat:'abstract', label:'Heart', colors:['#FF5C7A'], fur:false, furLen:0.12, comb:0.4, build:it=>buildHeart()},
   bolt:   {cat:'branded', fixedColors:true, noFur:true, label:'Lightning', colors:['#FF6A2B','#FFD23F'], colorNames:['Outer','Inner'], fur:false, furLen:0.08, comb:0.4, build:it=>buildBolt(it)},
-  blob:   {cat:'abstract', label:'Blob', colors:['#57C7A6'], fur:false, furLen:0.12, comb:0.4, build:it=>buildBlob()},
+  blob:   {hidden:true, cat:'abstract', label:'Blob', colors:['#57C7A6'], fur:false, furLen:0.12, comb:0.4, build:it=>buildBlob()},
   hoop:   {cat:'abstract', label:'Hoop', colors:['#A88BF5'], fur:false, furLen:0.1, comb:0.4, build:it=>buildHoop()},
-  cube:   {cat:'abstract', label:'Cube', colors:['#FF9A2E'], fur:false, furLen:0.08, comb:0.4, build:it=>buildCube()},
+  cube:   {hidden:true, cat:'abstract', label:'Cube', colors:['#FF9A2E'], fur:false, furLen:0.08, comb:0.4, build:it=>buildCube()},
   camera: {cat:'branded', fixedColors:true, noFur:true, label:'Camera', colors:['#F6F3EC','#DCD6CB','#2B2F3D','#3FA9F5'], colorNames:['Body','Ring','Lens','Accent'], fur:false, furLen:0.08, comb:0.4, build:it=>buildCamera(it)},
   bucket: {cat:'functional', fixedColors:true, noFur:true, label:'Paint Bucket', colors:['#55657A','#A9B4C2','#FF5C8A'], colorNames:['Bucket','Rim','Paint'], fur:false, furLen:0.08, comb:0.4, build:it=>buildBucket(it)},
   megaphone:{cat:'functional', fixedColors:true, noFur:true, label:'Megaphone', colors:['#FFC94A','#FFF6E6','#E8862A','#FF8A3D'], colorNames:['Body','Bell','Inside','Wave'], fur:false, furLen:0.08, comb:0.4, build:it=>buildMegaphone(it)},
-  type:   {cat:'functional', fixedColors:true, noFur:true, label:'Type', colors:['#3D94DC'], fur:false, furLen:0.06, comb:0.3, build:it=>buildType()},
+  type:   {cat:'functional', fixedColors:true, noFur:true, label:'Type', colors:['#3497EA'], fur:false, furLen:0.06, comb:0.3, build:it=>buildType()},
   download:{cat:'functional', fixedColors:true, noFur:true, label:'Download', colors:['#80DC1E','#184714'], colorNames:['Arrow','Tray'], fur:false, furLen:0.08, comb:0.4, build:it=>buildDownload(it)},
-  ghost:  {cat:'branded', fixedColors:true, noFur:true, label:'Ghost', colors:['#F6F3EC'], fur:false, furLen:0.08, comb:0.3, build:it=>buildGhost()},
-  snake:  {cat:'branded', fixedColors:true, noFur:true, label:'Snake', colors:['#80DC1E','#D4503B'], colorNames:['Body','Tongue'], fur:false, furLen:0.08, comb:0.3, build:it=>buildSnake(it)},
+  ghost:  {hidden:true, cat:'branded', fixedColors:true, noFur:true, label:'Ghost', colors:['#F6F3EC'], fur:false, furLen:0.08, comb:0.3, build:it=>buildGhost()},
+  bulb:   {cat:'branded', fixedColors:true, noFur:true, label:'Light Bulb', colors:['#FFFFFF','#A9ADB3'], colorNames:['Bulb','Base'], fur:false, furLen:0.08, comb:0.3, build:it=>buildBulb(it)},
+  moose:  {hidden:true, cat:'branded', fixedColors:true, noFur:true, label:'Moose', colors:['#F6F3EC','#D8C59B'], colorNames:['Head','Antlers'], fur:false, furLen:0.08, comb:0.3, build:it=>buildMoose(it)},
+  elephant:{hidden:true, cat:'branded', fixedColors:true, noFur:true, label:'Elephant', colors:['#F6F3EC','#F6B6EC'], colorNames:['Head','Inner Ears'], fur:false, furLen:0.08, comb:0.3, build:it=>buildElephant(it)},
+  laptop: {hidden:true, cat:'branded', fixedColors:true, noFur:true, label:'Laptop', colors:['#A9ADB3','#F6F3EC','#5B6068'], colorNames:['Shell','Keys','Screen'], fur:false, furLen:0.08, comb:0.3, build:it=>buildLaptop(it)},
+  laptop1_plain:{of:'laptop1', cat:'branded', fixedColors:true, noFur:true, label:'Laptop (No Face)', colors:['#A9ADB3','#F6F3EC','#5B6068'], colorNames:['Shell','Screen & Keys','Trackpad'], fur:false, furLen:0.08, comb:0.3, build:it=>faceless(()=>buildLaptopScreen(it))},
+  tablet: {hidden:true, cat:'branded', fixedColors:true, noFur:true, label:'Tablet', colors:['#F6F3EC','#5B6068'], colorNames:['Body','Screen'], fur:false, furLen:0.08, comb:0.3, build:it=>buildTablet(it)},
+  thought_plain:{of:'thought', cat:'branded', fixedColors:true, noFur:true, label:'Thought Bubble (No Face)', colors:['#F6F3EC'], fur:false, furLen:0.08, comb:0.3, build:it=>faceless(()=>buildThought(it))},
+  snake:  {cat:'functional', fixedColors:true, noFur:true, label:'Snake', colors:['#80DC1E','#ED5038'], colorNames:['Body','Tongue'], fur:false, furLen:0.08, comb:0.3, build:it=>buildSnake(it)},
   cursor: {cat:'branded', fixedColors:true, noFur:true, label:'Cursor', colors:['#FFFFFF','#111111'], colorNames:['Outline','Fill'], fur:false, furLen:0.06, comb:0.1, build:it=>buildCursor(it)},
+  planet: {cat:'branded', fixedColors:true, alwaysFur:true, label:'Planet', colors:['#80DC1E','#72C81A','#F6B6EC'], colorNames:['Planet','Waves','Ring'], fur:false, furLen:0.07, comb:0.2, build:it=>buildPlanet(it)},
   checker:{cat:'branded', fixedColors:true, alwaysFur:true, label:'Checker Cube', colors:['#184714','#FFFEED'], colorNames:['Dark','Light'], fur:false, furLen:0.08, comb:0.4, build:it=>buildChecker(it)},
   rainbow:{cat:'branded', fixedColors:true, noFur:true, label:'Rainbow', colors:['#FF5E45','#FFA233','#FFD93F','#7FD04F','#4FA9F5','#9C7BEA'], fur:false, furLen:0.1, comb:0.1, build:it=>buildRainbow(it)},
   icecream:{cat:'branded', fixedColors:true, noFur:true, label:'Ice Cream', colors:['#F5F3D9','#F6B6EC'], colorNames:['Cone','Ice Cream'], fur:false, furLen:0.08, comb:0.3, build:it=>buildIceCream(it)},
-  diamond:{cat:'abstract', keepColor:true, label:'Diamond', colors:['#FFF839','#D8CC1F'], fur:false, furLen:0.08, comb:0.3, build:it=>buildDiamond(it)},
+  diamond:{cat:'abstract', keepColor:true, label:'Diamond', colors:['#FCF42B','#D8CC1F'], fur:false, furLen:0.08, comb:0.3, build:it=>buildDiamond(it)},
+  cloud:  {hidden:true, cat:'abstract', label:'Cloud', colors:['#80DC1E'], fur:false, furLen:0.1, comb:0.4, build:it=>buildThought(it,true)},
+  spiral: {cat:'abstract', label:'Spiral', colors:['#80DC1E'], fur:false, furLen:0.1, comb:0.4, build:it=>buildSpiral(it)},
+  pyramid:{cat:'abstract', label:'Pyramid', colors:['#80DC1E'], fur:false, furLen:0.08, comb:0.4, build:it=>buildPyramid(it)},
   crown:  {cat:'abstract', keepColor:true, label:'Crown', colors:['#CEF542'], fur:false, furLen:0.07, comb:0.3, build:it=>buildCrown(it)},
 };
 // ---- colours: abstract icons default to green and can switch between the brand colours below;
 // branded icons have fixed colours (not changeable) ----
-const PALETTE={Lime:'#80DC1E', Zest:'#CEF542', Moss:'#184714', Cream:'#F5F3D9', Yellow:'#FFF839', Orange:'#E8A42F', Red:'#D4503B', Blue:'#3D94DC', Purple:'#8255E0'};
+const PALETTE={Lime:'#80DC1E', Zest:'#CEF542', Moss:'#184714', Cream:'#F5F3D9', Yellow:'#FCF42B', Orange:'#FBAA1F', Red:'#ED5038', Blue:'#3497EA', Purple:'#8D5AF7'};
 const ABSTRACT_COLORS=[['Green',PALETTE.Lime],['Sage','#DAF39B'],['Moss','#184714'],['Sand','#F5F3D9'],['Pink','#EF62A5'],['Yellow',PALETTE.Yellow],['Orange',PALETTE.Orange],['Red',PALETTE.Red],['Blue',PALETTE.Blue],['Purple',PALETTE.Purple]];
 { const branded={   // placeholder colours until the brand set is decided
     bolt:[PALETTE.Red,PALETTE.Yellow], camera:['#FFFFFF','#FFFFFF','#141414',PALETTE.Lime], bucket:['#DCD4AC','#FFFFFF',PALETTE.Lime],
     megaphone:['#DCD4AC','#FFFFFF',PALETTE.Lime,PALETTE.Lime], type:[PALETTE.Moss], download:[PALETTE.Lime,PALETTE.Moss],
-    ghost:['#F6F3EC'], snake:[PALETTE.Lime,PALETTE.Red], cursor:['#FFFFFF','#111111'], checker:['#184714','#FFFEED'], rainbow:[PALETTE.Red,PALETTE.Orange,PALETTE.Yellow,PALETTE.Lime,PALETTE.Blue,PALETTE.Purple],
-    icecream:[PALETTE.Cream,'#F6B6EC'] };
+    ghost:['#F6F3EC'], bulb:['#FFFFFF','#A9ADB3'], moose:['#F6F3EC','#D8C59B'], elephant:['#F6F3EC','#F6B6EC'], thought:['#F6F3EC'], laptop:['#A9ADB3','#F6F3EC','#5B6068'], laptop1:['#A9ADB3','#F6F3EC','#5B6068'], tablet:['#F6F3EC','#5B6068'], snake:[PALETTE.Lime,PALETTE.Red], cursor:['#FFFFFF','#111111'], checker:['#184714','#FFFEED'], rainbow:[PALETTE.Red,PALETTE.Orange,PALETTE.Yellow,PALETTE.Lime,PALETTE.Blue,PALETTE.Purple],
+    icecream:[PALETTE.Cream,'#F6B6EC'], planet:[PALETTE.Lime,'#72C81A','#F6B6EC'] };
   for(const [k,it] of Object.entries(ICONS)){
-    if(it.cat==='branded'||it.cat==='functional') it.colors=branded[k].slice();
+    if(it.cat==='branded'||it.cat==='functional') it.colors=(branded[k]||branded[it.of]).slice();   // faceless versions take their original's colours
     else if(!it.keepColor) it.colors[0]=PALETTE.Lime;   // keepColor: abstract icons that start in their own colour (diamond, crown)
   }
 }
@@ -2470,7 +2918,7 @@ function iconShot(k, opt={}){
   out.getContext('2d').drawImage(full,x0,y0,out.width,out.height,0,0,out.width,out.height);
   return out;
 }
-window.__iconAPI={ list:()=>Object.entries(ICONS).filter(([k,it])=>it.cat!=='functional').map(([k,it])=>({key:k, label:it.label, cat:it.cat})),   // functional icons stay out of Compose
+window.__iconAPI={ list:()=>Object.entries(ICONS).filter(([k,it])=>it.cat!=='functional' && !it.hidden).map(([k,it])=>({key:k, label:it.label, cat:it.cat})),   // functional icons stay out of Compose
   shot:iconShot, colors:()=>ABSTRACT_COLORS };
 // commit the icon on screen (its angle, zoom, colour and texture) to the Compose tab as a static layer
 function iconToCompose(){
@@ -2494,14 +2942,17 @@ function applyView(){ pivot.rotation.set(view.pitch, view.yaw, 0, 'XYZ'); camera
 function setAngle(a){
   view.yaw={left:0.45, front:0, right:-0.45}[a]; view.pitch=0.12; applyView();
 }
-// drag rotates the icon itself (lights don't move); wheel zooms the camera
-let drag=null;
+// drag rotates the icon itself, freely in any direction (lights don't move); wheel zooms the camera.
+// Each drag step turns the icon about the screen's own axes (left/right about vertical, up/down about
+// horizontal), so there are no limits and it never gets stuck at an angle.
+let drag=null; const dragAxis=new THREE.Vector3(), dragQ=new THREE.Quaternion();
 cv.addEventListener('pointerdown',e=>{ cv.setPointerCapture(e.pointerId); drag={x:e.clientX,y:e.clientY}; cv.style.cursor='grabbing'; });
 cv.addEventListener('pointermove',e=>{ if(!drag||!ready) return;
-  view.yaw+=(e.clientX-drag.x)*0.01; view.pitch=Math.max(-1.2,Math.min(1.2,view.pitch+(e.clientY-drag.y)*0.01)); drag={x:e.clientX,y:e.clientY}; applyView(); });
+  const dx=e.clientX-drag.x, dy=e.clientY-drag.y; drag={x:e.clientX,y:e.clientY};
+  pivot.quaternion.premultiply(dragQ.setFromAxisAngle(dragAxis.set(0,1,0), dx*0.01)).premultiply(dragQ.setFromAxisAngle(dragAxis.set(1,0,0), dy*0.01)); });
 const endDrag=()=>{ drag=null; cv.style.cursor='grab'; };
 cv.addEventListener('pointerup',endDrag); cv.addEventListener('pointercancel',endDrag);
-cv.addEventListener('wheel',e=>{ e.preventDefault(); if(!ready) return; view.dist=Math.max(9,Math.min(32,view.dist*(1+e.deltaY*0.001))); applyView(); },{passive:false});
+cv.addEventListener('wheel',e=>{ e.preventDefault(); if(!ready) return; view.dist=Math.max(9,Math.min(32,view.dist*(1+e.deltaY*0.001))); camera.position.set(0,0,view.dist); camera.lookAt(0,0,0); },{passive:false});   // zoom only: keeps the angle you dragged to
 // colour pickers for the current icon (one "Body colour", or Colour A / Colour B for two-tone icons)
 // Abstract / Branded tabs: each shows its own grid; switching tabs picks up the last icon used in that tab
 const lastInCat={abstract:'flower', branded:'bolt'};
@@ -2564,7 +3015,8 @@ function setIcon(name){
 // icon picker: a grid of small rendered previews (rendered once each, off to the side of the main frame)
 const thumbCanvases={}, thumbQueue=[];
 { const boxA=document.getElementById('iconPickA'), boxB=document.getElementById('iconPickB'), boxF=document.getElementById('iconPickF');
-  for(const k of Object.keys(ICONS)){ const box=ICONS[k].cat==='branded'?boxB:ICONS[k].cat==='functional'?boxF:boxA; const b=document.createElement('button'); b.dataset.i=k; b.title=ICONS[k].label;
+  for(const k of Object.keys(ICONS)){ if(ICONS[k].hidden) continue;   // hidden: kept in the code but left out of the library
+    const box=ICONS[k].cat==='branded'?boxB:ICONS[k].cat==='functional'?boxF:boxA; const b=document.createElement('button'); b.dataset.i=k; b.title=ICONS[k].label;
     const c=document.createElement('canvas'); c.width=c.height=144; thumbCanvases[k]=c; b.appendChild(c);
     b.onclick=()=>{ if(ready) setIcon(k); }; box.appendChild(b); thumbQueue.push(k); } }
 function renderThumb(k){

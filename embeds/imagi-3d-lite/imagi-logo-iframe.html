@@ -1,0 +1,500 @@
+<iframe title="imagi 3D logo" loading="lazy" style="border:0;display:block;width:100%;aspect-ratio:3/2;background:#184714" srcdoc="<!doctype html>
+<html lang=&quot;en&quot;>
+<head>
+<meta charset=&quot;utf-8&quot; />
+<meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1&quot; />
+<title>imagi 3D logo</title>
+<style>
+  /* Moss: the Studio's dark green background. Set to `transparent` to drop it. */
+  html, body { margin: 0; width: 100%; height: 100%; background: linear-gradient(90deg, #184714, #0E1704); overflow: hidden; }
+  canvas { display: block; width: 100%; height: 100%; opacity: 0; transition: opacity .9s ease; touch-action: pan-y; }
+</style>
+<script type=&quot;importmap&quot;>
+{ &quot;imports&quot;: {
+  &quot;three&quot;: &quot;https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js&quot;,
+  &quot;three/addons/&quot;: &quot;https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/&quot;
+} }
+</script>
+</head>
+<body>
+<script type=&quot;module&quot;>
+/* imagi — 3D logo embed (the green Imagi Studio logo, default Tilt view, Zest colour). Logo only on the Moss gradient: idle loop, cursor lean, drag or flick a letter to spin it. */
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+/* ── Look (Imagi Studio defaults: Tilt view, Zest gradient, Icon Library light) ── */
+const LOOK = {
+  letters: [
+    { rx: -20, ry: -34, rz:  7, y:  0.03, z: 0 },
+    { rx: -19, ry:  19, rz: 15, y:  0.07, z: 1 },
+    { rx: -29, ry: -25, rz: -7, y: -0.10, z: 2 },
+    { rx:  -5, ry: -20, rz: 20, y:  0.01, z: 0 },
+    { rx: -17, ry: -11, rz: -6, y: -0.05, z: 2 },
+  ],
+  tracking: 0,
+  gaps: [0, 0, 0, 0],
+  grad: { angle: 0, stops: [[0, '#CEF542'], [1, '#80DC1E']] },
+  light: { exposure: 1, contrast: 0.65, angle: -25, height: 22 },
+};
+const MOTION = { mouseLean: 1, idle: 1 };   // scale these down/up to taste
+
+/* ── Letter outlines → smooth distance field → inflated 3D mesh ── */
+const LOGO_PATH = &quot;M825.267 0C834.795 0 842.727 0.117 850.844 1.584C857.256 2.745 862.179 5.359 865.887 9.577C870.317 14.618 872.987 22.098 873.815 31.804H873.812C875.556 52.184 877.176 146.989 873.817 168.506C872.877 174.535 870.126 179.993 865.868 184.286C861.819 188.367 856.617 191.234 850.822 192.576C844.235 194.101 837.748 194.283 830.491 194.298H823.311C815.049 194.311 807.243 194.319 799.711 192.576C793.916 191.232 788.714 188.366 784.665 184.286C780.408 179.993 777.656 174.535 776.716 168.506C773.357 146.991 774.977 52.184 776.721 31.804C777.551 22.068 780.216 14.566 784.638 9.509C788.379 5.227 793.302 2.637 799.682 1.587C806.349 0.489 814.24 4.1056E-06 825.267 0ZM672.741 0C689.308 2.41337E-05 715.898 1.825 730.458 3.572C740.112 4.729 746.539 6.787 751.292 10.239C756.992 14.378 760.149 20.649 760.948 29.411C761.473 35.185 761.578 44.1 760.742 49.251C759.545 56.614 756.363 61.833 751.015 65.209C746.405 68.116 741.081 69.088 736.484 69.653C733.372 70.036 728.168 70.676 708.194 63.662C706.537 63.08 705.102 62.579 703.958 62.215C690.459 57.938 678.927 56.724 669.686 58.613C661.158 60.354 654.72 64.674 650.545 71.451C645.505 79.63 644.631 82.449 641.741 91.794L641.738 91.792C641.352 93.041 640.929 94.409 640.453 95.924C638.127 103.355 638.605 111.06 641.762 117.059C644.869 122.954 650.28 127.122 657.848 129.449C663.378 131.151 671.116 133.375 681.963 135.502C682.869 135.679 683.935 135.4 684.887 134.732C685.949 133.989 686.658 132.922 686.83 131.805C687.253 129.089 685.82 127.085 683 126.442L681.319 126.06C667.446 122.907 655.463 120.185 650.892 112.892C648.752 109.475 648.318 105.209 649.561 99.851C651.164 92.952 654.178 85.021 656.199 81.06C659.373 74.839 663.845 70.904 669.875 69.034C675.515 67.287 682.393 67.381 690.903 69.326C702.044 71.87 719.55 77.584 727.971 80.588C740.151 84.933 747.833 89.783 752.878 96.313C758.233 103.25 760.842 112.536 761.087 125.536C761.245 133.791 760.944 149.72 759.477 159.769C758.284 167.934 753.971 175.635 747.323 181.447C740.826 187.131 732.603 190.628 724.17 191.3C701.138 193.132 680.287 193.785 668.454 193.785C644.745 193.785 633.323 193.277 612.435 190.263C604.224 189.079 596.714 185.046 590.72 178.603C585.012 172.471 581.07 164.437 579.62 155.983C575.802 133.752 575.807 122.637 575.817 100.49V97.034C575.817 70.686 576.514 65.162 579.115 44.607L579.203 43.926C580.468 33.925 583.596 25.595 588.51 19.169C594.025 11.947 601.734 7.265 611.415 5.249C631.921 0.979 651.983 0.208 670.606 0.012C671.298 0.004 672.008 0 672.741 0ZM50.119 0C59.647 0 67.58 0.116 75.699 1.58C82.11 2.736 87.031 5.344 90.739 9.551H90.736C95.166 14.579 97.835 22.038 98.665 31.719C100.408 52.046 102.029 146.6 98.67 168.061C97.729 174.073 94.978 179.515 90.72 183.798C86.672 187.867 81.469 190.724 75.673 192.063C69.086 193.585 62.599 193.769 55.341 193.783H45.086C37.954 193.77 31.154 193.585 24.565 192.063C18.77 190.726 13.566 187.867 9.518 183.798C5.259 179.515 2.508 174.074 1.567 168.061C-1.792 146.6 -0.172 52.046 1.572 31.719C2.406 22.01 5.069 14.528 9.489 9.485C13.231 5.215 18.152 2.629 24.534 1.582C31.201 0.488 39.091 2.6414E-06 50.119 0ZM171.35 0C183.393 2.23946E-05 194.115 1.135 200.775 3.114C217.867 8.195 227.357 14.72 228.542 34.612C229.061 43.334 229.412 50.843 229.668 56.326C229.828 59.739 229.944 62.205 230.038 63.643C230.21 66.269 231.81 67.966 234.113 67.967C236.416 67.967 238.019 66.27 238.19 63.643C238.284 62.205 238.4 59.739 238.56 56.326C238.817 50.843 239.167 43.334 239.687 34.612C240.872 14.72 250.362 8.195 267.453 3.114C274.113 1.133 284.836 1.94216E-05 296.88 0H296.948C308.55 0.004 319.273 1.075 325.622 2.865C333.241 5.012 338.54 8.033 342.298 12.367H342.293C346.196 16.87 348.722 23.073 350.237 31.889C353.701 52.026 353.207 131.889 350.232 161.555C349.336 170.497 346.337 178.128 341.557 183.622C336.447 189.495 329.549 192.843 321.058 193.567C317.182 193.899 310.151 193.814 305.502 193.567C294.332 192.973 286.414 189.591 281.965 183.518C276.998 176.738 276.233 166.468 279.689 152.997C281.173 147.214 285.224 132.386 285.36 131.881C286.465 128.556 285.615 126.394 282.839 125.458C280.364 124.62 278.191 125.966 277.025 129.049C275.823 132.23 274.494 135.801 273.093 139.584C269.726 148.65 266.246 158.026 263.686 164.097C259.856 173.18 256.193 178.843 251.812 182.462C247.244 186.236 241.784 187.92 234.115 187.92C226.991 187.92 221.505 186.184 216.851 182.457C212.146 178.692 208.234 172.857 204.539 164.097C201.979 158.027 198.501 148.656 195.137 139.591C193.732 135.807 192.403 132.232 191.2 129.049C190.034 125.966 187.859 124.622 185.384 125.458C182.61 126.394 181.763 128.554 182.865 131.881C183.004 132.394 187.052 147.215 188.536 152.997C191.992 166.468 191.226 176.739 186.259 183.518C181.808 189.591 173.889 192.973 162.721 193.567C158.075 193.812 151.043 193.897 147.167 193.567C138.675 192.844 131.779 189.495 126.669 183.622C121.889 178.128 118.888 170.497 117.991 161.555C114.527 126.985 115.016 49.17 117.988 31.889C119.505 23.075 122.029 16.87 125.932 12.367C129.689 8.033 134.987 5.014 142.606 2.865C148.957 1.075 159.677 0.004 171.281 0H171.35ZM466.603 0C484.494 0 501.857 0.988 511.992 2.967C522.261 4.971 529.717 7.096 535.148 11.492C540.518 15.838 543.874 22.527 546.031 33.184C551.986 62.581 562.665 121.69 565.985 155.158C567.518 170.591 565.898 180.085 560.737 185.939C556.433 190.823 549.404 193.318 539.252 193.567C529.18 193.814 511.581 193.76 501.053 193.567C489.844 193.363 482.521 190.492 478.014 184.535C473.972 179.198 471.854 171.219 470.924 157.859L469.549 138.133C469.542 135.654 467.672 133.785 465.195 133.785H464.816C462.339 133.786 460.471 135.654 460.464 138.133L459.091 157.859C458.163 171.172 456.043 179.119 451.999 184.431C447.509 190.326 440.186 193.229 428.953 193.567C418.172 193.891 401.066 193.822 390.758 193.567C380.606 193.318 373.577 190.821 369.274 185.937C364.113 180.083 362.497 170.59 364.028 155.158C367.289 122.261 377.748 64.19 383.982 33.184C388.405 11.185 397.634 6.259 418.009 2.97C430.272 0.991 448.716 1.79743E-06 466.603 0ZM464.6 48.983C462.103 48.983 460.138 50.755 459.827 53.29C459.477 56.142 459.135 59.838 459.135 70.74C459.135 78.353 459.337 83.001 459.827 86.776C460.179 89.469 462.001 91.078 464.704 91.078C467.215 91.078 469.115 89.395 469.542 86.79V86.792C470.008 83.951 470.237 78.7 470.237 70.74C470.237 59.513 470.033 56.396 469.542 53.276C469.127 50.629 467.232 48.983 464.6 48.983Z&quot;;
+
+const SVG_H = 194.3;
+const H = 0.20, R = 0.13, BULGE = 0.055, PN = 3;
+const G2 = 0.006;     // 2D field grid (editor: 0.004)
+const STEP = 0.0095;  // mesh resolution (editor: 0.0065) — lighter build, same silhouette
+
+function parsePath(dstr) {
+  const toks = dstr.match(/[MLHVCZ]|-?\d*\.?\d+(?:e-?\d+)?/gi);
+  const subs = []; let cur = null, x = 0, y = 0, cmd = '', i = 0;
+  const num = () => parseFloat(toks[i++]);
+  while (i < toks.length) {
+    if (/[A-Za-z]/.test(toks[i])) cmd = toks[i++];
+    if (cmd === 'M') { x = num(); y = num(); cur = [[x, y]]; subs.push(cur); cmd = 'L'; }
+    else if (cmd === 'L') { x = num(); y = num(); cur.push([x, y]); }
+    else if (cmd === 'H') { x = num(); cur.push([x, y]); }
+    else if (cmd === 'V') { y = num(); cur.push([x, y]); }
+    else if (cmd === 'C') {
+      const x1 = num(), y1 = num(), x2 = num(), y2 = num(), x3 = num(), y3 = num();
+      for (let t = 1; t <= 10; t++) {
+        const u = t / 10, m = 1 - u;
+        cur.push([m*m*m*x + 3*m*m*u*x1 + 3*m*u*u*x2 + u*u*u*x3, m*m*m*y + 3*m*m*u*y1 + 3*m*u*u*y2 + u*u*u*y3]);
+      }
+      x = x3; y = y3;
+    } else if (cmd === 'Z' || cmd === 'z') { cmd = ''; }
+    else i++;
+  }
+  return subs;
+}
+
+function gaussBlur(src, nx, ny, sigma) {
+  const rad = Math.ceil(sigma * 3), ker = [];
+  let sum = 0;
+  for (let k = -rad; k <= rad; k++) { const w = Math.exp(-(k * k) / (2 * sigma * sigma)); ker.push(w); sum += w; }
+  for (let k = 0; k < ker.length; k++) ker[k] /= sum;
+  const tmp = new Float32Array(nx * ny), out = new Float32Array(nx * ny);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    let a = 0; for (let k = -rad; k <= rad; k++) a += ker[k + rad] * src[Math.min(Math.max(i + k, 0), nx - 1) + nx * j];
+    tmp[i + nx * j] = a;
+  }
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    let a = 0; for (let k = -rad; k <= rad; k++) a += ker[k + rad] * tmp[i + nx * Math.min(Math.max(j + k, 0), ny - 1)];
+    out[i + nx * j] = a;
+  }
+  return out;
+}
+
+const bs = (t) => { const t2 = t * t, t3 = t2 * t, m = 1 - t;
+  return [m * m * m / 6, (3 * t3 - 6 * t2 + 4) / 6, (-3 * t3 + 3 * t2 + 3 * t + 1) / 6, t3 / 6]; };
+
+function makeShape(polys) {
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (const pl of polys) for (const [x, y] of pl) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y); }
+  const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2, sc = 1 / SVG_H;
+  const segs = [];
+  for (const pl of polys) for (let k = 0; k < pl.length; k++) {
+    const [ax, ay] = pl[k], [bx, by] = pl[(k + 1) % pl.length];
+    const x1 = (ax - cx) * sc, y1 = -(ay - cy) * sc, x2 = (bx - cx) * sc, y2 = -(by - cy) * sc;
+    if (x1 !== x2 || y1 !== y2) segs.push(x1, y1, x2, y2);
+  }
+  const hw = (maxX - minX) / 2 * sc, hh = (maxY - minY) / 2 * sc;
+  const pad = 0.12, gx0 = -hw - pad, gy0 = -hh - pad;
+  const nx = Math.ceil(2 * (hw + pad) / G2) + 1, ny = Math.ceil(2 * (hh + pad) / G2) + 1;
+  const raw = new Float32Array(nx * ny), ns = segs.length;
+  for (let j = 0; j < ny; j++) {
+    const py = gy0 + j * G2;
+    for (let i = 0; i < nx; i++) {
+      const px = gx0 + i * G2;
+      let best = Infinity, inside = false;
+      for (let s = 0; s < ns; s += 4) {
+        const ax = segs[s], ay = segs[s + 1], bx = segs[s + 2], by = segs[s + 3];
+        const ex = bx - ax, ey = by - ay, wx = px - ax, wy = py - ay;
+        const t = Math.min(Math.max((wx * ex + wy * ey) / (ex * ex + ey * ey), 0), 1);
+        const dx = wx - ex * t, dy = wy - ey * t, dd = dx * dx + dy * dy;
+        if (dd < best) best = dd;
+        if ((ay > py) !== (by > py) &amp;&amp; px < ax + (py - ay) * ex / ey) inside = !inside;
+      }
+      raw[i + nx * j] = inside ? -Math.sqrt(best) : Math.sqrt(best);
+    }
+  }
+  const bevel = gaussBlur(raw, nx, ny, 0.014 / G2);
+  const dome = gaussBlur(raw, nx, ny, 0.06 / G2);
+  const sample = (grid, x, y) => {
+    const fx = (x - gx0) / G2, fy = (y - gy0) / G2;
+    const ix = Math.floor(fx), iy = Math.floor(fy);
+    const wx = bs(fx - ix), wy = bs(fy - iy);
+    let v = 0;
+    for (let b = 0; b < 4; b++) {
+      const jj = Math.min(Math.max(iy + b - 1, 0), ny - 1);
+      let row = 0;
+      for (let a = 0; a < 4; a++) row += wx[a] * grid[Math.min(Math.max(ix + a - 1, 0), nx - 1) + nx * jj];
+      v += wy[b] * row;
+    }
+    return v;
+  };
+  const inflate = (d, dm, z) => {
+    const u = Math.max(-dm, 0) / 0.11;
+    const hc = H - R + BULGE * (1 - Math.exp(-u * u));
+    const wx = d + R, wy = Math.abs(z) - hc;
+    const ax = Math.max(wx, 0), ay = Math.max(wy, 0);
+    return Math.pow(ax ** PN + ay ** PN, 1 / PN) + Math.min(Math.max(wx, wy), 0) - R;
+  };
+  return {
+    hw, hh, cx: (cx - 438) * sc,
+    column: (x, y) => [sample(bevel, x, y), sample(dome, x, y)],
+    inflate,
+    sdf: (x, y, z) => inflate(sample(bevel, x, y), sample(dome, x, y), z),
+  };
+}
+
+const KEYS = ['I', 'M', 'A', 'G', 'I2'];
+const LETTER_SPANS = [['I', 0, 107], ['M', 107, 359], ['A', 359, 571], ['G', 571, 769], ['I2', 769, 880]];
+const SHAPES = {};
+{
+  const subs = parsePath(LOGO_PATH).filter(pl => {
+    const xs = pl.map(p => p[0]), ys = pl.map(p => p[1]);
+    return Math.max(...xs) - Math.min(...xs) > 2 &amp;&amp; Math.max(...ys) - Math.min(...ys) > 2;
+  });
+  for (const [k, x0, x1] of LETTER_SPANS) {
+    const mine = subs.filter(pl => { const mx = pl.reduce((a, p) => a + p[0], 0) / pl.length; return mx >= x0 &amp;&amp; mx < x1; });
+    SHAPES[k] = makeShape(mine);
+  }
+}
+
+function buildGeometry(shape, step) {
+  const pad = 0.05, zMax = H + BULGE + pad;
+  const x0 = -shape.hw - pad, y0 = -shape.hh - pad, z0 = -zMax;
+  const nx = Math.ceil(2 * (shape.hw + pad) / step) + 1;
+  const ny = Math.ceil(2 * (shape.hh + pad) / step) + 1;
+  const nz = Math.ceil(2 * zMax / step) + 1;
+  const f3 = shape.sdf;
+  const CA = new Float32Array(nx * ny), CB = new Float32Array(nx * ny);
+  for (let j = 0, o = 0; j < ny; j++) for (let i = 0; i < nx; i++, o++) {
+    const [a, b] = shape.column(x0 + i * step, y0 + j * step); CA[o] = a; CB[o] = b;
+  }
+  const F = new Float32Array(nx * ny * nz);
+  for (let k = 0, o = 0; k < nz; k++) {
+    const z = z0 + k * step;
+    for (let q = 0; q < nx * ny; q++, o++) F[o] = shape.inflate(CA[q], CB[q], z);
+  }
+  const P = (i, j, k) => i + nx * (j + ny * k);
+  const cnx = nx - 1, cny = ny - 1, cnz = nz - 1;
+  const C = (i, j, k) => i + cnx * (j + cny * k);
+  const cellV = new Int32Array(cnx * cny * cnz).fill(-1);
+  const pos = [], nor = [];
+  const EDGES = [[0,1],[2,3],[4,5],[6,7],[0,2],[1,3],[4,6],[5,7],[0,4],[1,5],[2,6],[3,7]];
+  const v = new Float32Array(8);
+  const e = step * 0.2;
+  const grad = (x, y, z) => [
+    (f3(x + e, y, z) - f3(x - e, y, z)) / (2 * e),
+    (f3(x, y + e, z) - f3(x, y - e, z)) / (2 * e),
+    (f3(x, y, z + e) - f3(x, y, z - e)) / (2 * e),
+  ];
+  for (let k = 0; k < cnz; k++) for (let j = 0; j < cny; j++) for (let i = 0; i < cnx; i++) {
+    let mask = 0;
+    for (let c = 0; c < 8; c++) {
+      v[c] = F[P(i + (c &amp; 1), j + ((c >> 1) &amp; 1), k + ((c >> 2) &amp; 1))];
+      if (v[c] < 0) mask |= 1 << c;
+    }
+    if (mask === 0 || mask === 255) continue;
+    let sx = 0, sy = 0, sz = 0, n = 0;
+    for (const [a, b] of EDGES) {
+      if ((v[a] < 0) === (v[b] < 0)) continue;
+      const t = v[a] / (v[a] - v[b]);
+      const ax = a &amp; 1, ay = (a >> 1) &amp; 1, az = (a >> 2) &amp; 1;
+      const bx = b &amp; 1, by = (b >> 1) &amp; 1, bz = (b >> 2) &amp; 1;
+      sx += ax + t * (bx - ax); sy += ay + t * (by - ay); sz += az + t * (bz - az); n++;
+    }
+    const cx = x0 + (i + sx / n) * step, cy = y0 + (j + sy / n) * step, cz = z0 + (k + sz / n) * step;
+    let px = cx, py = cy, pz = cz;
+    for (let it = 0; it < 3; it++) {
+      const val = f3(px, py, pz), g = grad(px, py, pz);
+      const g2 = g[0] * g[0] + g[1] * g[1] + g[2] * g[2];
+      if (g2 < 1e-10) break;
+      const s = val / g2; px -= s * g[0]; py -= s * g[1]; pz -= s * g[2];
+    }
+    if (Math.hypot(px - cx, py - cy, pz - cz) > step * 1.5) { px = cx; py = cy; pz = cz; }
+    const g = grad(px, py, pz), gl = Math.hypot(g[0], g[1], g[2]) || 1;
+    cellV[C(i, j, k)] = pos.length / 3;
+    pos.push(px, py, pz); nor.push(g[0] / gl, g[1] / gl, g[2] / gl);
+  }
+  const idx = [];
+  const tri = (a, b, c) => {
+    const ax = pos[a*3], ay = pos[a*3+1], az = pos[a*3+2];
+    const ux = pos[b*3] - ax, uy = pos[b*3+1] - ay, uz = pos[b*3+2] - az;
+    const wx = pos[c*3] - ax, wy = pos[c*3+1] - ay, wz = pos[c*3+2] - az;
+    const cxp = uy * wz - uz * wy, cyp = uz * wx - ux * wz, czp = ux * wy - uy * wx;
+    const nx_ = nor[a*3] + nor[b*3] + nor[c*3], ny_ = nor[a*3+1] + nor[b*3+1] + nor[c*3+1], nz_ = nor[a*3+2] + nor[b*3+2] + nor[c*3+2];
+    if (cxp * nx_ + cyp * ny_ + czp * nz_ < 0) idx.push(a, c, b); else idx.push(a, b, c);
+  };
+  const d2 = (a, b) => (pos[a*3]-pos[b*3])**2 + (pos[a*3+1]-pos[b*3+1])**2 + (pos[a*3+2]-pos[b*3+2])**2;
+  const quad = (a, b, c, d) => {
+    a = cellV[a]; b = cellV[b]; c = cellV[c]; d = cellV[d];
+    if (a < 0 || b < 0 || c < 0 || d < 0) return;
+    if (d2(a, c) < d2(b, d)) { tri(a, b, c); tri(a, c, d); } else { tri(a, b, d); tri(b, c, d); }
+  };
+  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const inside = F[P(i, j, k)] < 0;
+    const jIn = j > 0 &amp;&amp; j < ny - 1, kIn = k > 0 &amp;&amp; k < nz - 1, iIn = i > 0 &amp;&amp; i < nx - 1;
+    if (i < nx - 1 &amp;&amp; jIn &amp;&amp; kIn &amp;&amp; (F[P(i + 1, j, k)] < 0) !== inside)
+      quad(C(i, j - 1, k - 1), C(i, j, k - 1), C(i, j, k), C(i, j - 1, k));
+    if (j < ny - 1 &amp;&amp; iIn &amp;&amp; kIn &amp;&amp; (F[P(i, j + 1, k)] < 0) !== inside)
+      quad(C(i - 1, j, k - 1), C(i, j, k - 1), C(i, j, k), C(i - 1, j, k));
+    if (k < nz - 1 &amp;&amp; iIn &amp;&amp; jIn &amp;&amp; (F[P(i, j, k + 1)] < 0) !== inside)
+      quad(C(i - 1, j - 1, k), C(i, j - 1, k), C(i, j, k), C(i - 1, j, k));
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  geo.setIndex(idx);
+  geo.computeBoundingSphere();
+  return geo;
+}
+
+/* ── Renderer / scene ── */
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.NeutralToneMapping;
+renderer.setClearColor(0x000000, 0);
+const cv = renderer.domElement;
+document.body.appendChild(cv);
+
+const scene = new THREE.Scene();
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+pmrem.dispose();
+
+const camera = new THREE.PerspectiveCamera(26, 1, 0.1, 100);
+const lerp = (a, b, t) => a + (b - a) * t, rad = THREE.MathUtils.degToRad;
+const L0 = LOOK.light;
+renderer.toneMappingExposure = L0.exposure;
+const k = L0.contrast;
+scene.environmentIntensity = 0.35 * (1 - 0.65 * k);
+const key = new THREE.DirectionalLight(0xfffaf0, 2.4 * (1 + 0.45 * k));
+{ const az = rad(L0.angle), el = rad(L0.height), d = 8;
+  key.position.set(Math.sin(az) * Math.cos(el) * d, Math.sin(el) * d, Math.cos(az) * Math.cos(el) * d); }
+scene.add(key);
+const rim = new THREE.DirectionalLight(0xffffff, 0.5 * (1 - 0.7 * k));
+rim.position.set(6, -2, 5); scene.add(rim);
+scene.add(new THREE.HemisphereLight(0xffffff, new THREE.Color('#E8DCC3').lerp(new THREE.Color('#3d3226'), k), 1.25 * (1 - 0.65 * k)));
+
+/* ── Word-spanning gradient material ── */
+const gradCanvas = document.createElement('canvas');
+gradCanvas.width = 256; gradCanvas.height = 2;
+{ const g = gradCanvas.getContext('2d'), lg = g.createLinearGradient(0, 0, 256, 0);
+  LOOK.grad.stops.forEach(([p, c]) => lg.addColorStop(p, c)); g.fillStyle = lg; g.fillRect(0, 0, 256, 2); }
+const gradTex = new THREE.CanvasTexture(gradCanvas);
+gradTex.colorSpace = THREE.SRGBColorSpace;
+const U = { uGrad: { value: gradTex }, uDir: { value: new THREE.Vector2() }, uRange: { value: new THREE.Vector2() } };
+
+function makeMat() {
+  const m = new THREE.MeshPhysicalMaterial({ roughness: 1, metalness: 0 })   // matte, like the Studio;
+  m.userData.uOffset = { value: new THREE.Vector2() };
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, U, { uOffset: m.userData.uOffset });
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform vec2 uOffset;\nvarying vec2 vWordXY;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWordXY = uOffset + transformed.xy;');
+    const lightsChunk = THREE.ShaderChunk.lights_physical_fragment
+      .replace('material.clearcoatF90 = 1.0;', 'material.clearcoatF90 = 0.28;')
+      .replace('material.specularF90 = mix( specularIntensityFactor, 1.0, metalnessFactor );', 'material.specularF90 = 0.3;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <lights_physical_fragment>', lightsChunk)
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uGrad;\nuniform vec2 uDir;\nuniform vec2 uRange;\nvarying vec2 vWordXY;')
+      .replace('vec4 diffuseColor = vec4( diffuse, opacity );',
+        `float gu = clamp((dot(vWordXY, uDir) - uRange.x) / max(uRange.y - uRange.x, 1e-4), 0.0, 1.0);
+         vec4 diffuseColor = vec4(texture2D(uGrad, vec2(gu, 0.5)).rgb, opacity);`);
+  };
+  return m;
+}
+
+/* ── Build the word ── */
+const word = new THREE.Group();
+scene.add(word);
+const naturalGaps = KEYS.slice(0, -1).map((k, i) => {
+  const a = SHAPES[k], b = SHAPES[KEYS[i + 1]];
+  return +((b.cx - b.hw) - (a.cx + a.hw)).toFixed(3);
+});
+
+const letters = KEYS.map((k, n) => {
+  const mesh = new THREE.Mesh(buildGeometry(SHAPES[k], STEP), makeMat());
+  word.add(mesh);
+  const c = LOOK.letters[n];
+  return { mesh, shape: SHAPES[k], c, base: new THREE.Vector3(),
+    rest: new THREE.Quaternion().setFromEuler(new THREE.Euler(rad(c.rx), rad(c.ry), rad(c.rz), 'YXZ')),
+    spin: new THREE.Quaternion(), w: new THREE.Vector3(),   // drag spin + angular velocity (springs back to rest)
+    phase: n * 1.37 + 0.4, hover: 0, hoverT: 0, press: 0 };
+});
+
+const xs = [0];
+for (let i = 1; i < 5; i++)
+  xs[i] = xs[i - 1] + letters[i - 1].shape.hw + naturalGaps[i - 1] + LOOK.tracking + LOOK.gaps[i - 1] + letters[i].shape.hw;
+const left = xs[0] - letters[0].shape.hw, right = xs[4] + letters[4].shape.hw;
+const wordWidth = right - left, mid = (left + right) / 2;
+letters.forEach((L, i) => {
+  L.base.set(xs[i] - mid, L.c.y, L.c.z * 0.32);
+  L.mesh.material.userData.uOffset.value.set(L.base.x, L.base.y);
+});
+{ const a = rad(LOOK.grad.angle), dir = U.uDir.value.set(Math.cos(a), Math.sin(a));
+  const ext = Math.abs(dir.x) * (wordWidth / 2 + 0.02) + Math.abs(dir.y) * 0.56;
+  U.uRange.value.set(-ext, ext); }
+
+/* ── Sizing: fit the word to whatever box the embed is given ── */
+const halfTan = Math.tan(rad(camera.fov / 2));
+let camZ = 10;
+function resize() {
+  const w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight);
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  camZ = Math.max((wordWidth + 1.3) / 2 / (halfTan * camera.aspect), 1.8 / 2 / halfTan);
+  camera.position.set(0, 0.12, camZ);
+  camera.lookAt(0, 0, 0);
+}
+new ResizeObserver(resize).observe(document.documentElement);
+resize();
+
+/* ── Pointer: follows the cursor inside the embed; parent page can also post
+      { imagiPointer: [x, y] } (each −1…1) to drive it from the whole window ── */
+const target = { x: 0, y: 0 }, cur = { x: 0, y: 0 };
+let lastMove = -1e9;
+const setPointer = (x, y) => { target.x = Math.max(-1, Math.min(1, x)); target.y = Math.max(-1, Math.min(1, y)); lastMove = performance.now(); };
+window.addEventListener('pointermove', (e) => setPointer((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1));
+document.documentElement.addEventListener('pointerleave', () => { lastMove = -1e9; });
+window.addEventListener('message', (e) => { const p = e.data &amp;&amp; e.data.imagiPointer; if (Array.isArray(p)) setPointer(+p[0] || 0, +p[1] || 0); });
+
+/* ── Scroll passes through: wheel/trackpad scrolling over the frame scrolls the page around it.
+      It's re-sent to the page first (so smooth-scroll scripts like Lenis pick it up); if nothing
+      there handles it, the page is scrolled directly. Pinch-zoom (ctrl + wheel) is left alone. ── */
+window.addEventListener('wheel', (e) => {
+  if (e.ctrlKey) return;
+  let host = null;
+  try { host = window.frameElement; } catch {}
+  if (!host) return;                       // not framed by a same-origin page: the browser handles it
+  e.preventDefault();
+  const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1;
+  const dx = e.deltaX * unit, dy = e.deltaY * unit;
+  const pw = host.ownerDocument.defaultView, r = host.getBoundingClientRect();
+  const fwd = new pw.WheelEvent('wheel', { deltaX: dx, deltaY: dy, deltaMode: 0, bubbles: true, cancelable: true,
+    clientX: r.left + e.clientX, clientY: r.top + e.clientY, shiftKey: e.shiftKey, altKey: e.altKey, metaKey: e.metaKey });
+  if (host.dispatchEvent(fwd)) pw.scrollBy(dx, dy);   // not taken by a smooth-scroll script → scroll natively
+}, { passive: false });
+
+/* ── Drag or flick a letter to spin it (same feel as Imagi Studio) ── */
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+const meshes = letters.map(l => l.mesh);
+const drag = { L: null, lastT: 0, px: 0, py: 0, vel: new THREE.Vector3() };
+const tmpQ = new THREE.Quaternion(), tmpV = new THREE.Vector3(), rv = new THREE.Vector3();
+function pick(x, y) {
+  ndc.set((x / window.innerWidth) * 2 - 1, -(y / window.innerHeight) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const hit = ray.intersectObjects(meshes, false)[0];
+  return hit ? letters[meshes.indexOf(hit.object)] : null;
+}
+cv.addEventListener('pointerdown', (e) => {
+  const L = pick(e.clientX, e.clientY);
+  if (!L) return;
+  cv.setPointerCapture(e.pointerId);
+  Object.assign(drag, { L, lastT: performance.now(), px: e.clientX, py: e.clientY }); drag.vel.set(0, 0, 0);
+  L.w.set(0, 0, 0);
+  cv.style.cursor = 'grabbing';
+});
+cv.addEventListener('pointermove', (e) => {
+  const dx = e.clientX - drag.px, dy = e.clientY - drag.py;
+  drag.px = e.clientX; drag.py = e.clientY;
+  if (drag.L) {
+    const now = performance.now(), dt = Math.max((now - drag.lastT) / 1000, 1 / 240); drag.lastT = now;
+    const s = 6.0 / window.innerHeight * Math.PI;   // pixels → radians
+    tmpV.set(dy * s, dx * s, 0);
+    const ang = tmpV.length();
+    if (ang > 0) { tmpQ.setFromAxisAngle(tmpV.clone().normalize(), ang); drag.L.spin.premultiply(tmpQ).normalize(); }
+    drag.vel.lerp(tmpV.multiplyScalar(1 / dt), 0.45);
+    return;
+  }
+  const L = pick(e.clientX, e.clientY);
+  letters.forEach(l => l.hoverT = l === L ? 1 : 0);
+  cv.style.cursor = L ? 'grab' : 'default';
+  if (L) L.w.add(new THREE.Vector3(dy, dx, 0).multiplyScalar(0.035));   // brushing past nudges it
+});
+const release = () => {
+  if (!drag.L) return;
+  if (performance.now() - drag.lastT > 90) drag.vel.set(0, 0, 0);       // held still before letting go
+  drag.L.w.copy(drag.vel).clampLength(0, 40);
+  drag.L = null;
+  cv.style.cursor = 'grab';
+};
+cv.addEventListener('pointerup', release);
+cv.addEventListener('pointercancel', release);
+cv.addEventListener('pointerleave', () => letters.forEach(l => l.hoverT = 0));
+const K = 16, DAMP = 2.4;   // rotational spring back to rest (underdamped → jelly wobble)
+
+/* ── Loop: pauses when off-screen or tab hidden; reduced-motion gets a still frame ── */
+const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+const idleE = new THREE.Euler(), idleQ = new THREE.Quaternion(), leanQ = new THREE.Quaternion(), leanE = new THREE.Euler();
+let visible = true, running = false, last = 0, t = 0;
+
+function update(dt) {
+  t += dt;
+  // ease back to centre a couple of seconds after the cursor stops / leaves
+  const active = performance.now() - lastMove < 2500;
+  const tx = active ? target.x : 0, ty = active ? target.y : 0;
+  const k = 1 - Math.exp(-(active ? 3 : 1.2) * dt);
+  cur.x += (tx - cur.x) * k; cur.y += (ty - cur.y) * k;
+
+  const idle = reduced.matches ? 0 : MOTION.idle, lean = MOTION.mouseLean;
+  word.rotation.set(-cur.y * 0.09 * lean, cur.x * 0.16 * lean, 0);
+  word.position.y = Math.sin(t * 0.5) * 0.02 * idle;
+
+  for (let i = 0; i < letters.length; i++) {
+    const L = letters[i], p = L.phase;
+    idleE.set(Math.sin(t * 0.63 + p) * 0.07 * idle, Math.sin(t * 0.47 + p * 1.7) * 0.12 * idle, Math.sin(t * 0.71 + p * 0.6) * 0.035 * idle, 'YXZ');
+    idleQ.setFromEuler(idleE);
+    // each letter turns a touch toward the cursor, a little more the nearer it is
+    const near = 1 - Math.min(Math.abs(cur.x * (wordWidth / 2) - L.base.x) / wordWidth, 1);
+    leanE.set(-cur.y * 0.08 * near * lean, cur.x * 0.1 * near * lean, 0);
+    leanQ.setFromEuler(leanE);
+    if (L !== drag.L) {   // spring the spin back to rest
+      const q = L.spin;
+      if (q.w < 0) q.set(-q.x, -q.y, -q.z, -q.w);
+      const half = Math.acos(Math.min(q.w, 1)), sh = Math.sin(half);
+      if (sh > 1e-6) rv.set(q.x, q.y, q.z).multiplyScalar(2 * half / sh); else rv.set(0, 0, 0);
+      L.w.addScaledVector(rv, -K * dt).multiplyScalar(Math.exp(-DAMP * dt));
+      const ang = L.w.length() * dt;
+      if (ang > 1e-7) { tmpQ.setFromAxisAngle(tmpV.copy(L.w).normalize(), ang); q.premultiply(tmpQ).normalize(); }
+    }
+    L.hover += (L.hoverT - L.hover) * (1 - Math.exp(-10 * dt));
+    L.press += ((L === drag.L ? 1 : 0) - L.press) * (1 - Math.exp(-14 * dt));
+    L.mesh.quaternion.copy(L.spin).multiply(leanQ).multiply(L.rest).multiply(idleQ);
+    L.mesh.position.set(L.base.x,
+      L.base.y + Math.sin(t * 0.9 + p) * 0.035 * idle + L.hover * 0.03,
+      L.base.z + Math.sin(t * 0.55 + p * 2.1) * 0.04 * idle + L.hover * 0.08 + L.press * 0.15);
+    L.mesh.scale.setScalar(1 + L.hover * 0.025 + L.press * 0.03);
+  }
+  renderer.render(scene, camera);
+}
+function loop(now) {
+  if (!running) return;
+  const dt = Math.min((now - last) / 1000, 1 / 30); last = now;
+  update(dt);
+  requestAnimationFrame(loop);
+}
+function sync() {
+  // reduced motion: the idle sway is off, but dragging and the cursor lean still respond
+  const should = visible &amp;&amp; !document.hidden;
+  if (should &amp;&amp; !running) { running = true; last = performance.now(); requestAnimationFrame(loop); }
+  if (!should) running = false;
+}
+new IntersectionObserver(([e]) => { visible = e.isIntersecting; sync(); }).observe(cv);
+document.addEventListener('visibilitychange', sync);
+reduced.addEventListener('change', sync);
+
+update(0);
+requestAnimationFrame(() => { cv.style.opacity = 1; });
+sync();
+</script>
+</body>
+</html>
+"></iframe>
